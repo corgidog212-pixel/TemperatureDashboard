@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boron LTE Temperature Monitor</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h1>Boron LTE Temperature Monitor</h1>
+
+<div class="cards">
+    <div class="card">
+        <h2>🌡 Temperature</h2>
+        <p id="temperature">-- °F</p>
+    </div>
+
+    <div class="card">
+        <h2>💧 Humidity</h2>
+        <p id="humidity">-- %</p>
+    </div>
+
+    <div class="card">
+        <h2>🟢 Status</h2>
+        <p id="status">Loading...</p>
+    </div>
+</div>
+
+<p id="lastUpdate">Last update: --</p>
+
+<h2>Temperature History</h2>
+<canvas id="tempChart"></canvas>
+
+<h2>Humidity History</h2>
+<canvas id="humidityChart"></canvas>
+
+<hr>
+
+<h2>⚙️ Alert Settings</h2>
+
+<div class="card">
+    <h3>High Temperature Limit</h3>
+
+    <input type="number" id="alertLimit" value="80" min="32" max="150">
+
+    <button onclick="saveAlertLimit()">Save Alert Limit</button>
+
+    <p id="saveStatus"></p>
+</div>
+
+<hr>
+
+<h2>📧 Email Alerts</h2>
+
+<div class="card">
+    <input type="email" id="emailAddress" placeholder="Enter your email">
+
+    <button onclick="subscribeEmail()">Subscribe</button>
+
+    <p id="emailStatus"></p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="script.js"></script>
+
+</body>
+</html>
