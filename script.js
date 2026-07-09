@@ -20,8 +20,19 @@ async function loadData() {
     document.getElementById("humidity").innerHTML =
         data[0].humidity + " %";
 
+    const lastReadingTime = new Date(data[0].timestamp);
+const now = new Date();
+
+const minutesSinceLastReading =
+    (now - lastReadingTime) / 1000 / 60;
+
+if (minutesSinceLastReading > .1) {
+    document.getElementById("status").innerHTML =
+        "🔴 Offline";
+} else {
     document.getElementById("status").innerHTML =
         "🟢 Online";
+}
 
     document.getElementById("lastUpdate").innerHTML =
         "Last Update: " + new Date(data[0].timestamp).toLocaleString();
