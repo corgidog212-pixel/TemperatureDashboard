@@ -3,63 +3,106 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Boron LTE Temperature Monitor</title>
+    <title>Boron LTE Environmental Monitor</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<h1>Boron LTE Temperature Monitor</h1>
+<header>
+    <h1>Boron LTE Environmental Monitor</h1>
+    <p>Cellular IoT temperature and humidity monitoring dashboard</p>
+</header>
 
-<div class="cards">
-    <div class="card">
-        <h2>🌡 Temperature</h2>
-        <p id="temperature">-- °F</p>
-    </div>
+<main class="container">
 
-    <div class="card">
-        <h2>💧 Humidity</h2>
-        <p id="humidity">-- %</p>
-    </div>
+    <section class="status-grid">
+        <div class="card">
+            <h3>🌡 Temperature</h3>
+            <p class="metric" id="temperature">-- °F</p>
+        </div>
 
-    <div class="card">
-        <h2>🟢 Status</h2>
-        <p id="status">Loading...</p>
-    </div>
-</div>
+        <div class="card">
+            <h3>💧 Humidity</h3>
+            <p class="metric" id="humidity">-- %</p>
+        </div>
 
-<p id="lastUpdate">Last update: --</p>
+        <div class="card">
+            <h3>🟢 Device Status</h3>
+            <p class="metric online" id="status">Loading...</p>
+        </div>
 
-<h2>Temperature History</h2>
-<canvas id="tempChart"></canvas>
+        <div class="card">
+            <h3>⚠ Alert Limit</h3>
+            <p class="metric" id="currentLimit">80 °F</p>
+        </div>
 
-<h2>Humidity History</h2>
-<canvas id="humidityChart"></canvas>
+        <div class="card">
+            <h3>🔋 Battery</h3>
+            <p class="metric" id="batteryVoltage">Coming Soon</p>
+        </div>
 
-<hr>
+        <div class="card">
+            <h3>📶 LTE Signal</h3>
+            <p class="metric" id="signalStrength">Coming Soon</p>
+        </div>
+    </section>
 
-<h2>⚙️ Alert Settings</h2>
+    <section class="dashboard-grid">
 
-<div class="card">
-    <h3>High Temperature Limit</h3>
+        <div class="card">
+            <h2>Device Health</h2>
+            <div class="info-row"><span>Device Name</span><span>Boron LTE Monitor</span></div>
+            <div class="info-row"><span>Device ID</span><span id="deviceId">--</span></div>
+            <div class="info-row"><span>Connection</span><span>LTE Cellular</span></div>
+            <div class="info-row"><span>Firmware</span><span id="firmwareVersion">Coming Soon</span></div>
+            <div class="info-row"><span>Battery Voltage</span><span id="batteryInfo">Coming Soon</span></div>
+            <div class="info-row"><span>LTE Signal</span><span id="signalInfo">Coming Soon</span></div>
+            <div class="info-row"><span>Last Reading</span><span id="lastUpdate">--</span></div>
+            <div class="info-row"><span>Time Since Update</span><span id="timeSince">--</span></div>
+        </div>
 
-    <input type="number" id="alertLimit" value="80" min="32" max="150">
+        <div class="card">
+            <h2>Alert Settings</h2>
 
-    <button onclick="saveAlertLimit()">Save Alert Limit</button>
+            <label>High Temperature Limit (°F)</label>
+            <input type="number" id="alertLimit" value="80" min="32" max="150">
 
-    <p id="saveStatus"></p>
-</div>
+            <button onclick="saveAlertLimit()">Save Alert Limit</button>
+            <p class="status-message" id="saveStatus"></p>
 
-<hr>
+            <hr>
 
-<h2>📧 Email Alerts</h2>
+            <label>Email Alerts</label>
+            <input type="email" id="emailAddress" placeholder="Enter email address">
 
-<div class="card">
-    <input type="email" id="emailAddress" placeholder="Enter your email">
+            <button onclick="subscribeEmail()">Subscribe to Alerts</button>
+            <p class="status-message" id="emailStatus"></p>
+        </div>
 
-    <button onclick="subscribeEmail()">Subscribe</button>
+        <div class="card full-width">
+            <h2>Temperature History</h2>
+            <canvas id="tempChart"></canvas>
+        </div>
 
-    <p id="emailStatus"></p>
-</div>
+        <div class="card full-width">
+            <h2>Humidity History</h2>
+            <canvas id="humidityChart"></canvas>
+        </div>
+
+        <div class="card full-width">
+            <h2>Activity</h2>
+            <div id="activityLog">
+                <div class="activity-item">Dashboard loaded</div>
+            </div>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    Particle Boron LTE • AWS Lambda • API Gateway • DynamoDB • SNS • EventBridge
+</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="script.js"></script>
