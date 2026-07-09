@@ -26,7 +26,7 @@ const now = new Date();
 const minutesSinceLastReading =
     (now - lastReadingTime) / 1000 / 60;
 
-if (minutesSinceLastReading > .1) {
+if (minutesSinceLastReading > 10) {
     document.getElementById("status").innerHTML =
         "🔴 Offline";
 } else {
