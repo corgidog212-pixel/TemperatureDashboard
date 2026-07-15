@@ -1,17 +1,25 @@
-const READINGS_API =
-    "https://cwtvk1yah9.execute-api.us-east-2.amazonaws.com/readings";
+const API_BASE =
+    "https://cwtvk1yah9.execute-api.us-east-2.amazonaws.com";
 
-const SETTINGS_API =
-    "https://cwtvk1yah9.execute-api.us-east-2.amazonaws.com/settings";
+const READINGS_API = `${API_BASE}/readings`;
+const DEVICES_API = `${API_BASE}/devices`;
+const SETTINGS_API = `${API_BASE}/settings`;
+const SUBSCRIBE_API = `${API_BASE}/subscribe`;
 
-const SUBSCRIBE_API =
-    "https://cwtvk1yah9.execute-api.us-east-2.amazonaws.com/subscribe";
+let devices = [];
+let selectedDeviceId = "";
 
 let tempChart;
 let humidityChart;
 
+
 function addActivity(message) {
     const log = document.getElementById("activityLog");
+
+    if (!log) {
+        return;
+    }
+
     const item = document.createElement("div");
 
     item.className = "activity-item";
@@ -21,69 +29,285 @@ function addActivity(message) {
     log.prepend(item);
 }
 
-async function loadData() {
+
+function setText(elementId, value) {
+    const element = document.getElementById(elementId);
+
+    if (element) {
+        element.textContent = value;
+    }
+}
+
+
+function formatUptime(rawSeconds) {
+    const seconds = Number(rawSeconds);
+
+    if (!Number.isFinite(seconds)) {
+        return "--";
+    }
+
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+
+    if (days > 0) {
+        return `${days}d ${hours}h ${minutes}m`;
+    }
+
+    if (hours > 0) {
+        return `${hours}h ${minutes}m`;
+    }
+
+    return `${minutes}m`;
+}
+
+
+async function loadDevices() {
+    const selector = document.getElementById("deviceSelector");
+
     try {
-        const response = await fetch(READINGS_API);
+        const response = await fetch(DEVICES_API);
 
         if (!response.ok) {
-            throw new Error(`Readings request failed: ${response.status}`);
+            throw new Error(
+                `Devices request failed: ${response.status}`
+            );
+        }
+
+        const result = await response.json();
+
+        if (!Array.isArray(result) || result.length === 0) {
+            throw new Error("No enabled devices were returned");
+        }
+
+        devices = result;
+
+        selector.innerHTML = "";
+
+        for (const device of devices) {
+            const option = document.createElement("option");
+
+            option.value = device.deviceId;
+
+            option.textContent =
+                device.location
+                    ? `${device.deviceName} — ${device.location}`
+                    : device.deviceName || device.deviceId;
+
+            selector.appendChild(option);
+        }
+
+        selectedDeviceId = devices[0].deviceId;
+        selector.value = selectedDeviceId;
+
+        updateSelectedDeviceInformation();
+
+        await loadData();
+
+    } catch (error) {
+        console.error("Could not load devices:", error);
+
+        selector.innerHTML =
+            '<option value="">Could not load devices</option>';
+
+        setText("selectedDeviceName", "Device list unavailable");
+        setText("selectedDeviceLocation", "--");
+        setText("status", "⚠️ Error");
+
+        addActivity("Failed to load device list");
+    }
+}
+
+
+function updateSelectedDeviceInformation() {
+    const selectedDevice = devices.find(
+        device => device.deviceId === selectedDeviceId
+    );
+
+    if (!selectedDevice) {
+        return;
+    }
+
+    const name =
+        selectedDevice.deviceName || selectedDevice.deviceId;
+
+    const location =
+        selectedDevice.location || "Location not set";
+
+    setText("selectedDeviceName", name);
+    setText("selectedDeviceLocation", location);
+
+    setText("deviceName", name);
+    setText("deviceLocation", location);
+    setText("deviceId", selectedDevice.deviceId);
+}
+
+
+async function changeSelectedDevice() {
+    const selector = document.getElementById("deviceSelector");
+
+    selectedDeviceId = selector.value;
+
+    updateSelectedDeviceInformation();
+    clearDisplayedReadings();
+
+    addActivity(
+        `Selected ${
+            document.getElementById("selectedDeviceName").textContent
+        }`
+    );
+
+    await loadData();
+}
+
+
+function clearDisplayedReadings() {
+    setText("temperature", "-- °F");
+    setText("humidity", "-- %");
+    setText("status", "Loading...");
+    setText("batteryVoltage", "-- V");
+    setText("signalStrength", "-- dBm");
+
+    setText("powerSource", "--");
+    setText("firmwareVersion", "--");
+    setText("batteryInfo", "--");
+    setText("batteryPercent", "--");
+    setText("signalInfo", "--");
+    setText("uptime", "--");
+    setText("lastUpdate", "--");
+    setText("timeSince", "--");
+
+    if (tempChart) {
+        tempChart.destroy();
+        tempChart = null;
+    }
+
+    if (humidityChart) {
+        humidityChart.destroy();
+        humidityChart = null;
+    }
+}
+
+
+async function loadData() {
+    if (!selectedDeviceId) {
+        return;
+    }
+
+    try {
+        const url =
+            `${READINGS_API}?deviceId=` +
+            encodeURIComponent(selectedDeviceId);
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error(
+                `Readings request failed: ${response.status}`
+            );
         }
 
         const data = await response.json();
 
         if (!Array.isArray(data) || data.length === 0) {
-            addActivity("No sensor data found");
-            document.getElementById("status").textContent = "⚠️ No Data";
+            setText("status", "⚠️ No Data");
+            addActivity("No readings found for selected device");
             return;
         }
 
         const latest = data[0];
 
-        document.getElementById("temperature").textContent =
-            `${latest.temperatureF} °F`;
+        setText(
+            "temperature",
+            `${latest.temperatureF ?? "--"} °F`
+        );
 
-        document.getElementById("humidity").textContent =
-            `${latest.humidity} %`;
+        setText(
+            "humidity",
+            `${latest.humidity ?? "--"} %`
+        );
 
-        document.getElementById("deviceId").textContent =
-            latest.deviceId || "--";
+        setText(
+            "firmwareVersion",
+            latest.firmwareVersion || "--"
+        );
 
-        document.getElementById("firmwareVersion").textContent =
-            latest.firmwareVersion || "Coming Soon";
+        const batteryVoltage =
+            Number(latest.batteryVoltage);
 
-        document.getElementById("batteryInfo").textContent =
-            latest.batteryVoltage
-                ? `${latest.batteryVoltage} V`
-                : "Coming Soon";
+        if (Number.isFinite(batteryVoltage)) {
+            setText(
+                "batteryInfo",
+                `${batteryVoltage.toFixed(2)} V`
+            );
 
-        document.getElementById("batteryVoltage").textContent =
-            latest.batteryVoltage
-                ? `${latest.batteryVoltage} V`
-                : "Coming Soon";
+            setText(
+                "batteryVoltage",
+                `${batteryVoltage.toFixed(2)} V`
+            );
+        } else {
+            setText("batteryInfo", "--");
+            setText("batteryVoltage", "-- V");
+        }
 
-        document.getElementById("signalInfo").textContent =
-            latest.signalStrength
-                ? `${latest.signalStrength} dBm`
-                : "Coming Soon";
+        const chargePercent =
+            Number(latest.batteryPercent);
 
-        document.getElementById("signalStrength").textContent =
-            latest.signalStrength
-                ? `${latest.signalStrength} dBm`
-                : "Coming Soon";
+        setText(
+            "batteryPercent",
+            Number.isFinite(chargePercent)
+                ? `${chargePercent.toFixed(1)} %`
+                : "--"
+        );
 
-        const lastReadingTime = new Date(latest.timestamp);
+        const signalStrength =
+            Number(latest.signalStrength);
+
+        if (Number.isFinite(signalStrength)) {
+            setText(
+                "signalInfo",
+                `${signalStrength.toFixed(1)} dBm`
+            );
+
+            setText(
+                "signalStrength",
+                `${signalStrength.toFixed(1)} dBm`
+            );
+        } else {
+            setText("signalInfo", "--");
+            setText("signalStrength", "-- dBm");
+        }
+
+        setText(
+            "powerSource",
+            latest.powerSource || "--"
+        );
+
+        setText(
+            "uptime",
+            formatUptime(latest.uptime)
+        );
+
+        const lastReadingTime =
+            new Date(latest.timestamp);
+
         const now = new Date();
 
         const minutesSinceLastReading =
             (now - lastReadingTime) / 1000 / 60;
 
-        document.getElementById("lastUpdate").textContent =
-            lastReadingTime.toLocaleString();
+        setText(
+            "lastUpdate",
+            lastReadingTime.toLocaleString()
+        );
 
-        document.getElementById("timeSince").textContent =
-            `${minutesSinceLastReading.toFixed(1)} min ago`;
+        setText(
+            "timeSince",
+            `${minutesSinceLastReading.toFixed(1)} min ago`
+        );
 
-        const statusElement = document.getElementById("status");
+        const statusElement =
+            document.getElementById("status");
 
         if (minutesSinceLastReading > 10) {
             statusElement.textContent = "🔴 Offline";
@@ -96,57 +320,35 @@ async function loadData() {
         updateCharts(data);
 
     } catch (error) {
-        console.error("Could not load sensor data:", error);
+        console.error("Could not load readings:", error);
 
-        document.getElementById("status").textContent = "⚠️ Error";
-        addActivity("Failed to load sensor data");
+        setText("status", "⚠️ Error");
+        addActivity("Failed to load sensor readings");
     }
 }
 
-async function loadAlertSettings() {
-    try {
-        const response = await fetch(SETTINGS_API);
-
-        if (!response.ok) {
-            throw new Error(`Settings request failed: ${response.status}`);
-        }
-
-        const settings = await response.json();
-        const limit = Number(settings.highTempLimit);
-
-        if (!Number.isFinite(limit)) {
-            throw new Error("Invalid alert limit returned by AWS");
-        }
-
-        document.getElementById("alertLimit").value = limit;
-
-        document.getElementById("currentLimit").textContent =
-            `${limit} °F`;
-
-        document.getElementById("saveStatus").textContent =
-            "";
-
-    } catch (error) {
-        console.error("Could not load alert settings:", error);
-
-        document.getElementById("saveStatus").textContent =
-            "⚠ Could not load the saved alert limit.";
-    }
-}
 
 function updateCharts(data) {
-    const chartData = data.slice().reverse();
+    const chartData = data
+        .slice()
+        .reverse()
+        .filter(item => {
+            return (
+                Number.isFinite(Number(item.temperatureF)) &&
+                Number.isFinite(Number(item.humidity))
+            );
+        });
 
     const labels = chartData.map(item =>
         new Date(item.timestamp).toLocaleTimeString()
     );
 
     const temperatures = chartData.map(item =>
-        parseFloat(item.temperatureF)
+        Number(item.temperatureF)
     );
 
     const humidities = chartData.map(item =>
-        parseFloat(item.humidity)
+        Number(item.humidity)
     );
 
     if (tempChart) {
@@ -161,8 +363,10 @@ function updateCharts(data) {
         document.getElementById("tempChart"),
         {
             type: "line",
+
             data: {
                 labels,
+
                 datasets: [
                     {
                         label: "Temperature (°F)",
@@ -171,8 +375,10 @@ function updateCharts(data) {
                     }
                 ]
             },
+
             options: {
-                responsive: true
+                responsive: true,
+                maintainAspectRatio: false
             }
         }
     );
@@ -181,8 +387,10 @@ function updateCharts(data) {
         document.getElementById("humidityChart"),
         {
             type: "line",
+
             data: {
                 labels,
+
                 datasets: [
                     {
                         label: "Humidity (%)",
@@ -191,105 +399,196 @@ function updateCharts(data) {
                     }
                 ]
             },
+
             options: {
-                responsive: true
+                responsive: true,
+                maintainAspectRatio: false
             }
         }
     );
 }
 
+
+async function loadAlertSettings() {
+    try {
+        const response = await fetch(SETTINGS_API);
+
+        if (!response.ok) {
+            throw new Error(
+                `Settings request failed: ${response.status}`
+            );
+        }
+
+        const settings = await response.json();
+        const limit = Number(settings.highTempLimit);
+
+        if (!Number.isFinite(limit)) {
+            throw new Error("Invalid alert limit returned by AWS");
+        }
+
+        document.getElementById("alertLimit").value = limit;
+
+        setText("currentLimit", `${limit} °F`);
+        setText("saveStatus", "");
+
+    } catch (error) {
+        console.error("Could not load alert settings:", error);
+
+        setText(
+            "saveStatus",
+            "⚠ Could not load the saved alert limit."
+        );
+    }
+}
+
+
 async function saveAlertLimit() {
-    const limitInput = document.getElementById("alertLimit");
+    const limitInput =
+        document.getElementById("alertLimit");
+
     const limit = Number(limitInput.value);
 
-    if (!Number.isFinite(limit) || limit < 32 || limit > 150) {
-        document.getElementById("saveStatus").textContent =
-            "❌ Enter a limit between 32°F and 150°F.";
+    if (
+        !Number.isFinite(limit) ||
+        limit < 32 ||
+        limit > 150
+    ) {
+        setText(
+            "saveStatus",
+            "❌ Enter a limit between 32°F and 150°F."
+        );
+
         return;
     }
 
     try {
-        const response = await fetch(SETTINGS_API, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                highTempLimit: limit
-            })
-        });
+        const response = await fetch(
+            SETTINGS_API,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    highTempLimit: limit
+                })
+            }
+        );
 
         const result = await response.json();
 
         if (!response.ok) {
             throw new Error(
-                result.message || `Save failed: ${response.status}`
+                result.message ||
+                `Save failed: ${response.status}`
             );
         }
 
-        document.getElementById("saveStatus").textContent =
-            "✅ Alert limit updated.";
+        setText(
+            "saveStatus",
+            "✅ Alert limit updated."
+        );
 
-        document.getElementById("currentLimit").textContent =
-            `${limit} °F`;
+        setText(
+            "currentLimit",
+            `${limit} °F`
+        );
 
-        limitInput.value = limit;
-
-        addActivity(`⚙ Alert limit changed to ${limit} °F`);
+        addActivity(
+            `⚙ Alert limit changed to ${limit} °F`
+        );
 
     } catch (error) {
         console.error("Could not save alert limit:", error);
 
-        document.getElementById("saveStatus").textContent =
-            "❌ Failed to update alert limit.";
+        setText(
+            "saveStatus",
+            "❌ Failed to update alert limit."
+        );
     }
 }
 
-async function subscribeEmail() {
-    const emailInput = document.getElementById("emailAddress");
-    const email = emailInput.value.trim();
 
-    if (!email) {
-        document.getElementById("emailStatus").textContent =
-            "❌ Enter an email address.";
+async function subscribeEmail() {
+    const emailInput =
+        document.getElementById("emailAddress");
+
+    const email =
+        emailInput.value.trim().toLowerCase();
+
+    if (!email || !email.includes("@")) {
+        setText(
+            "emailStatus",
+            "❌ Enter a valid email address."
+        );
+
         return;
     }
 
     try {
-        const response = await fetch(SUBSCRIBE_API, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email
-            })
-        });
+        const response = await fetch(
+            SUBSCRIBE_API,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    email
+                })
+            }
+        );
 
         const result = await response.json();
 
         if (!response.ok) {
             throw new Error(
-                result.message || `Subscription failed: ${response.status}`
+                result.message ||
+                `Subscription failed: ${response.status}`
             );
         }
 
-        document.getElementById("emailStatus").textContent =
-            "✅ Confirmation email requested. Check inbox and spam.";
+        setText(
+            "emailStatus",
+            result.message ||
+            "✅ Check your inbox for confirmation."
+        );
 
-        addActivity(`📧 Subscription requested for ${email}`);
+        addActivity(
+            `📧 Subscription requested for ${email}`
+        );
 
         emailInput.value = "";
 
     } catch (error) {
         console.error("Could not subscribe email:", error);
 
-        document.getElementById("emailStatus").textContent =
-            "❌ Subscription failed.";
+        setText(
+            "emailStatus",
+            "❌ Subscription failed."
+        );
     }
 }
 
-loadData();
-loadAlertSettings();
 
-setInterval(loadData, 15000);
+document
+    .getElementById("deviceSelector")
+    .addEventListener(
+        "change",
+        changeSelectedDevice
+    );
+
+
+async function initializeDashboard() {
+    await loadAlertSettings();
+    await loadDevices();
+
+    setInterval(loadData, 15000);
+}
+
+
+initializeDashboard();

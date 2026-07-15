@@ -186,3 +186,71 @@ hr {
         text-align: left;
     }
 }
+.device-selector-card {
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) auto;
+    align-items: end;
+    gap: 24px;
+
+    margin-bottom: 24px;
+    padding: 22px 26px;
+
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 22px;
+
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.20);
+}
+
+.device-selector-card label {
+    display: block;
+    margin-bottom: 8px;
+
+    color: #64748b;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.device-selector-card select {
+    width: 100%;
+    padding: 13px 42px 13px 14px;
+
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+
+    background: white;
+    color: #0f172a;
+
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.selected-device-summary {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+
+    min-width: 180px;
+}
+
+.selected-device-summary strong {
+    font-size: 18px;
+}
+
+.selected-device-summary span {
+    color: #64748b;
+}
+
+@media (max-width: 700px) {
+    .device-selector-card {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+    }
+
+    .selected-device-summary {
+        align-items: flex-start;
+        min-width: 0;
+    }
+}

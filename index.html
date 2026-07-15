@@ -2,20 +2,46 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Boron LTE Environmental Monitor</title>
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Environmental Monitoring System</title>
+
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
 <header>
-    <h1>Boron LTE Environmental Monitor</h1>
-    <p>Cellular IoT temperature and humidity monitoring dashboard</p>
+    <h1>Environmental Monitoring System</h1>
+
+    <p>
+        Cellular temperature, humidity, power, and device-health monitoring
+    </p>
 </header>
 
 <main class="container">
 
+    <section class="device-selector-card">
+        <div>
+            <label for="deviceSelector">Current Device</label>
+
+            <select id="deviceSelector">
+                <option value="">Loading devices...</option>
+            </select>
+        </div>
+
+        <div class="selected-device-summary">
+            <strong id="selectedDeviceName">Loading...</strong>
+            <span id="selectedDeviceLocation">--</span>
+        </div>
+    </section>
+
     <section class="status-grid">
+
         <div class="card">
             <h3>🌡 Temperature</h3>
             <p class="metric" id="temperature">-- °F</p>
@@ -28,54 +54,129 @@
 
         <div class="card">
             <h3>🟢 Device Status</h3>
-            <p class="metric online" id="status">Loading...</p>
+            <p class="metric" id="status">Loading...</p>
         </div>
 
         <div class="card">
             <h3>⚠ Alert Limit</h3>
-            <p class="metric" id="currentLimit">80 °F</p>
+            <p class="metric" id="currentLimit">-- °F</p>
         </div>
 
         <div class="card">
             <h3>🔋 Battery</h3>
-            <p class="metric" id="batteryVoltage">Coming Soon</p>
+            <p class="metric" id="batteryVoltage">-- V</p>
         </div>
 
         <div class="card">
             <h3>📶 LTE Signal</h3>
-            <p class="metric" id="signalStrength">Coming Soon</p>
+            <p class="metric" id="signalStrength">-- dBm</p>
         </div>
+
     </section>
 
     <section class="dashboard-grid">
 
         <div class="card">
             <h2>Device Health</h2>
-            <div class="info-row"><span>Device Name</span><span>Boron LTE Monitor</span></div>
-            <div class="info-row"><span>Device ID</span><span id="deviceId">--</span></div>
-            <div class="info-row"><span>Connection</span><span>LTE Cellular</span></div>
-            <div class="info-row"><span>Firmware</span><span id="firmwareVersion">Coming Soon</span></div>
-            <div class="info-row"><span>Battery Voltage</span><span id="batteryInfo">Coming Soon</span></div>
-            <div class="info-row"><span>LTE Signal</span><span id="signalInfo">Coming Soon</span></div>
-            <div class="info-row"><span>Last Reading</span><span id="lastUpdate">--</span></div>
-            <div class="info-row"><span>Time Since Update</span><span id="timeSince">--</span></div>
+
+            <div class="info-row">
+                <span>Device Name</span>
+                <span id="deviceName">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Location</span>
+                <span id="deviceLocation">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Device ID</span>
+                <span id="deviceId">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Connection</span>
+                <span>LTE Cellular</span>
+            </div>
+
+            <div class="info-row">
+                <span>Power Source</span>
+                <span id="powerSource">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Firmware</span>
+                <span id="firmwareVersion">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Battery Voltage</span>
+                <span id="batteryInfo">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Battery Charge</span>
+                <span id="batteryPercent">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>LTE Signal</span>
+                <span id="signalInfo">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Uptime</span>
+                <span id="uptime">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Last Reading</span>
+                <span id="lastUpdate">--</span>
+            </div>
+
+            <div class="info-row">
+                <span>Time Since Update</span>
+                <span id="timeSince">--</span>
+            </div>
         </div>
 
         <div class="card">
             <h2>Alert Settings</h2>
 
-            <label>High Temperature Limit (°F)</label>
-            <input type="number" id="alertLimit" value="80" min="32" max="150">
+            <label for="alertLimit">
+                High Temperature Limit (°F)
+            </label>
 
-            <button onclick="saveAlertLimit()">Save Alert Limit</button>
+            <input
+                type="number"
+                id="alertLimit"
+                value="80"
+                min="32"
+                max="150"
+            >
+
+            <button type="button" onclick="saveAlertLimit()">
+                Save Alert Limit
+            </button>
+
             <p class="status-message" id="saveStatus"></p>
 
             <hr>
 
-            <label>Email Alerts</label>
-            <input type="email" id="emailAddress" placeholder="Enter email address">
+            <label for="emailAddress">
+                Email Alerts
+            </label>
 
-            <button onclick="subscribeEmail()">Subscribe to Alerts</button>
+            <input
+                type="email"
+                id="emailAddress"
+                placeholder="Enter email address"
+            >
+
+            <button type="button" onclick="subscribeEmail()">
+                Subscribe to Alerts
+            </button>
+
             <p class="status-message" id="emailStatus"></p>
         </div>
 
@@ -91,8 +192,11 @@
 
         <div class="card full-width">
             <h2>Activity</h2>
+
             <div id="activityLog">
-                <div class="activity-item">Dashboard loaded</div>
+                <div class="activity-item">
+                    Dashboard loaded
+                </div>
             </div>
         </div>
 
