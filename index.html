@@ -187,8 +187,10 @@
 
             <hr>
 
+            <h2>Email Alerts</h2>
+
             <label for="emailAddress">
-                Email Alerts for Selected Device
+                Subscribe to Alerts for Selected Device
             </label>
 
             <input
@@ -205,14 +207,34 @@
             </button>
 
             <p class="status-message" id="emailStatus"></p>
+
+            <hr>
+
+            <div class="subscriber-header">
+                <h3>Current Subscribers</h3>
+
+                <button
+                    type="button"
+                    class="refresh-subscribers-button"
+                    onclick="loadSubscribers()"
+                >
+                    Refresh
+                </button>
+            </div>
+
+            <div id="subscriberList" class="subscriber-list">
+                Select a device to load subscribers.
+            </div>
+
+            <p id="subscriberCounts" class="subscriber-counts"></p>
         </div>
 
-        <div class="card full-width">
+        <div class="card full-width chart-card">
             <h2>Temperature History</h2>
             <canvas id="tempChart"></canvas>
         </div>
 
-        <div class="card full-width">
+        <div class="card full-width chart-card">
             <h2>Humidity History</h2>
             <canvas id="humidityChart"></canvas>
         </div>

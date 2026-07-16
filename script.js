@@ -5,12 +5,14 @@ const READINGS_API = `${API_BASE}/readings`;
 const DEVICES_API = `${API_BASE}/devices`;
 const SETTINGS_API = `${API_BASE}/settings`;
 const SUBSCRIBE_API = `${API_BASE}/subscribe`;
+const SUBSCRIBERS_API = `${API_BASE}/subscribers`;
+const UNSUBSCRIBE_API = `${API_BASE}/unsubscribe`;
 
 let devices = [];
 let selectedDeviceId = "";
 
-let tempChart;
-let humidityChart;
+let tempChart = null;
+let humidityChart = null;
 
 
 function addActivity(message) {
@@ -103,8 +105,11 @@ async function loadDevices() {
 
         updateSelectedDeviceInformation();
 
-        await loadData();
-        await loadDeviceSettings();
+        await Promise.all([
+            loadData(),
+            loadDeviceSettings(),
+            loadSubscribers()
+        ]);
 
     } catch (error) {
         console.error("Could not load devices:", error);
@@ -119,6 +124,10 @@ async function loadDevices() {
 
         setText("selectedDeviceLocation", "--");
         setText("status", "⚠️ Error");
+        setText(
+            "subscriberList",
+            "Could not load the device list."
+        );
 
         addActivity("Failed to load device list");
     }
@@ -170,8 +179,11 @@ async function changeSelectedDevice() {
 
     addActivity(`Selected ${selectedName}`);
 
-    await loadData();
-    await loadDeviceSettings();
+    await Promise.all([
+        loadData(),
+        loadDeviceSettings(),
+        loadSubscribers()
+    ]);
 }
 
 
@@ -191,6 +203,9 @@ function clearDisplayedReadings() {
     setText("uptime", "--");
     setText("lastUpdate", "--");
     setText("timeSince", "--");
+
+    setText("subscriberList", "Loading subscribers...");
+    setText("subscriberCounts", "");
 
     const alertLimit =
         document.getElementById("alertLimit");
@@ -279,15 +294,8 @@ async function loadData() {
             const formattedVoltage =
                 `${batteryVoltage.toFixed(2)} V`;
 
-            setText(
-                "batteryInfo",
-                formattedVoltage
-            );
-
-            setText(
-                "batteryVoltage",
-                formattedVoltage
-            );
+            setText("batteryInfo", formattedVoltage);
+            setText("batteryVoltage", formattedVoltage);
         } else {
             setText("batteryInfo", "--");
             setText("batteryVoltage", "-- V");
@@ -310,15 +318,8 @@ async function loadData() {
             const formattedSignal =
                 `${signalStrength.toFixed(1)} dBm`;
 
-            setText(
-                "signalInfo",
-                formattedSignal
-            );
-
-            setText(
-                "signalStrength",
-                formattedSignal
-            );
+            setText("signalInfo", formattedSignal);
+            setText("signalStrength", formattedSignal);
         } else {
             setText("signalInfo", "--");
             setText("signalStrength", "-- dBm");
@@ -356,10 +357,17 @@ async function loadData() {
             `${minutesSinceLastReading.toFixed(1)} min ago`
         );
 
+        const selectedDevice = devices.find(
+            device => device.deviceId === selectedDeviceId
+        );
+
+        const offlineLimit =
+            Number(selectedDevice?.offlineMinutes) || 10;
+
         const statusElement =
             document.getElementById("status");
 
-        if (minutesSinceLastReading > 10) {
+        if (minutesSinceLastReading > offlineLimit) {
             statusElement.textContent = "🔴 Offline";
             statusElement.className = "metric offline";
         } else {
@@ -524,6 +532,21 @@ async function loadDeviceSettings() {
 
         setText("saveStatus", "");
 
+        const selectedDevice = devices.find(
+            device => device.deviceId === selectedDeviceId
+        );
+
+        if (selectedDevice) {
+            selectedDevice.highTempLimit =
+                highTempLimit;
+
+            selectedDevice.offlineMinutes =
+                offlineMinutes;
+
+            selectedDevice.lowBatteryPercent =
+                lowBatteryPercent;
+        }
+
     } catch (error) {
         console.error(
             "Could not load device settings:",
@@ -646,6 +669,21 @@ async function saveDeviceSettings() {
             `${highTempLimit} °F`
         );
 
+        const selectedDevice = devices.find(
+            device => device.deviceId === selectedDeviceId
+        );
+
+        if (selectedDevice) {
+            selectedDevice.highTempLimit =
+                highTempLimit;
+
+            selectedDevice.offlineMinutes =
+                offlineMinutes;
+
+            selectedDevice.lowBatteryPercent =
+                lowBatteryPercent;
+        }
+
         const selectedName =
             document
                 .getElementById("selectedDeviceName")
@@ -737,6 +775,8 @@ async function subscribeEmail() {
 
         emailInput.value = "";
 
+        await loadSubscribers();
+
     } catch (error) {
         console.error(
             "Could not subscribe email:",
@@ -745,7 +785,223 @@ async function subscribeEmail() {
 
         setText(
             "emailStatus",
-            "❌ Subscription failed."
+            error.message || "❌ Subscription failed."
+        );
+    }
+}
+
+
+async function loadSubscribers() {
+    const container =
+        document.getElementById("subscriberList");
+
+    if (!selectedDeviceId) {
+        container.textContent =
+            "Select a device to load subscribers.";
+
+        setText("subscriberCounts", "");
+        return;
+    }
+
+    container.textContent = "Loading subscribers...";
+    setText("subscriberCounts", "");
+
+    try {
+        const url =
+            `${SUBSCRIBERS_API}?deviceId=` +
+            encodeURIComponent(selectedDeviceId);
+
+        const response = await fetch(url);
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.message ||
+                `Subscriber request failed: ${response.status}`
+            );
+        }
+
+        container.innerHTML = "";
+
+        const subscribers =
+            Array.isArray(result.subscribers)
+                ? result.subscribers
+                : [];
+
+        if (subscribers.length === 0) {
+            const emptyMessage =
+                document.createElement("p");
+
+            emptyMessage.className =
+                "subscriber-empty";
+
+            emptyMessage.textContent =
+                "No email subscribers for this device.";
+
+            container.appendChild(emptyMessage);
+        }
+
+        for (const subscriber of subscribers) {
+            const row =
+                document.createElement("div");
+
+            row.className = "subscriber-row";
+
+            const details =
+                document.createElement("div");
+
+            details.className =
+                "subscriber-details";
+
+            const emailLine =
+                document.createElement("strong");
+
+            emailLine.textContent =
+                subscriber.email ||
+                "Hidden subscriber";
+
+            const statusLine =
+                document.createElement("span");
+
+            const isConfirmed =
+                subscriber.status === "Confirmed";
+
+            statusLine.className =
+                isConfirmed
+                    ? "subscriber-status confirmed"
+                    : "subscriber-status pending";
+
+            statusLine.textContent =
+                isConfirmed
+                    ? "✓ Confirmed"
+                    : "⏳ Pending confirmation";
+
+            details.appendChild(emailLine);
+            details.appendChild(statusLine);
+
+            const removeButton =
+                document.createElement("button");
+
+            removeButton.type = "button";
+            removeButton.className =
+                "remove-subscriber-button";
+
+            removeButton.textContent = "Remove";
+
+            const subscriptionArn =
+                subscriber.subscriptionArn || "";
+
+            if (
+                !isConfirmed ||
+                !subscriptionArn ||
+                subscriptionArn === "PendingConfirmation"
+            ) {
+                removeButton.disabled = true;
+                removeButton.title =
+                    "Pending subscriptions must be managed in SNS.";
+            } else {
+                removeButton.addEventListener(
+                    "click",
+                    () => {
+                        removeSubscriber(
+                            subscriptionArn,
+                            subscriber.email
+                        );
+                    }
+                );
+            }
+
+            row.appendChild(details);
+            row.appendChild(removeButton);
+
+            container.appendChild(row);
+        }
+
+        setText(
+            "subscriberCounts",
+            `Confirmed: ${result.confirmedCount ?? 0} | ` +
+            `Pending: ${result.pendingCount ?? 0}`
+        );
+
+    } catch (error) {
+        console.error(
+            "Could not load subscribers:",
+            error
+        );
+
+        container.textContent =
+            "Unable to load subscribers.";
+
+        setText(
+            "subscriberCounts",
+            error.message || ""
+        );
+    }
+}
+
+
+async function removeSubscriber(
+    subscriptionArn,
+    maskedEmail
+) {
+    if (!selectedDeviceId) {
+        return;
+    }
+
+    const confirmed = window.confirm(
+        `Remove ${maskedEmail} from alerts for this device?`
+    );
+
+    if (!confirmed) {
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            UNSUBSCRIBE_API,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    deviceId: selectedDeviceId,
+                    subscriptionArn
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.message ||
+                `Unsubscribe failed: ${response.status}`
+            );
+        }
+
+        setText(
+            "emailStatus",
+            `✅ ${maskedEmail} was removed.`
+        );
+
+        addActivity(
+            `📧 Removed ${maskedEmail} from selected device`
+        );
+
+        await loadSubscribers();
+
+    } catch (error) {
+        console.error(
+            "Could not remove subscriber:",
+            error
+        );
+
+        setText(
+            "emailStatus",
+            `❌ ${error.message || "Could not remove subscriber."}`
         );
     }
 }
