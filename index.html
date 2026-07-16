@@ -141,7 +141,7 @@
         </div>
 
         <div class="card">
-            <h2>Alert Settings</h2>
+            <h2>Device Settings</h2>
 
             <label for="alertLimit">
                 High Temperature Limit (°F)
@@ -150,13 +150,37 @@
             <input
                 type="number"
                 id="alertLimit"
-                value="80"
                 min="32"
                 max="150"
             >
 
-            <button type="button" onclick="saveAlertLimit()">
-                Save Alert Limit
+            <label for="offlineMinutes">
+                Offline Timeout (minutes)
+            </label>
+
+            <input
+                type="number"
+                id="offlineMinutes"
+                min="1"
+                max="1440"
+            >
+
+            <label for="lowBatteryPercent">
+                Low Battery Alert (%)
+            </label>
+
+            <input
+                type="number"
+                id="lowBatteryPercent"
+                min="1"
+                max="100"
+            >
+
+            <button
+                type="button"
+                onclick="saveDeviceSettings()"
+            >
+                Save Device Settings
             </button>
 
             <p class="status-message" id="saveStatus"></p>
@@ -164,7 +188,7 @@
             <hr>
 
             <label for="emailAddress">
-                Email Alerts
+                Email Alerts for Selected Device
             </label>
 
             <input
@@ -173,7 +197,10 @@
                 placeholder="Enter email address"
             >
 
-            <button type="button" onclick="subscribeEmail()">
+            <button
+                type="button"
+                onclick="subscribeEmail()"
+            >
                 Subscribe to Alerts
             </button>
 

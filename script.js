@@ -63,7 +63,8 @@ function formatUptime(rawSeconds) {
 
 
 async function loadDevices() {
-    const selector = document.getElementById("deviceSelector");
+    const selector =
+        document.getElementById("deviceSelector");
 
     try {
         const response = await fetch(DEVICES_API);
@@ -84,7 +85,8 @@ async function loadDevices() {
         selector.innerHTML = "";
 
         for (const device of devices) {
-            const option = document.createElement("option");
+            const option =
+                document.createElement("option");
 
             option.value = device.deviceId;
 
@@ -102,6 +104,7 @@ async function loadDevices() {
         updateSelectedDeviceInformation();
 
         await loadData();
+        await loadDeviceSettings();
 
     } catch (error) {
         console.error("Could not load devices:", error);
@@ -109,7 +112,11 @@ async function loadDevices() {
         selector.innerHTML =
             '<option value="">Could not load devices</option>';
 
-        setText("selectedDeviceName", "Device list unavailable");
+        setText(
+            "selectedDeviceName",
+            "Device list unavailable"
+        );
+
         setText("selectedDeviceLocation", "--");
         setText("status", "⚠️ Error");
 
@@ -128,10 +135,12 @@ function updateSelectedDeviceInformation() {
     }
 
     const name =
-        selectedDevice.deviceName || selectedDevice.deviceId;
+        selectedDevice.deviceName ||
+        selectedDevice.deviceId;
 
     const location =
-        selectedDevice.location || "Location not set";
+        selectedDevice.location ||
+        "Location not set";
 
     setText("selectedDeviceName", name);
     setText("selectedDeviceLocation", location);
@@ -143,20 +152,26 @@ function updateSelectedDeviceInformation() {
 
 
 async function changeSelectedDevice() {
-    const selector = document.getElementById("deviceSelector");
+    const selector =
+        document.getElementById("deviceSelector");
 
     selectedDeviceId = selector.value;
 
     updateSelectedDeviceInformation();
     clearDisplayedReadings();
 
+    setText("saveStatus", "");
+    setText("emailStatus", "");
+
     const selectedName =
-        document.getElementById("selectedDeviceName")?.textContent ||
-        selectedDeviceId;
+        document
+            .getElementById("selectedDeviceName")
+            ?.textContent || selectedDeviceId;
 
     addActivity(`Selected ${selectedName}`);
 
     await loadData();
+    await loadDeviceSettings();
 }
 
 
@@ -164,6 +179,7 @@ function clearDisplayedReadings() {
     setText("temperature", "-- °F");
     setText("humidity", "-- %");
     setText("status", "Loading...");
+    setText("currentLimit", "-- °F");
     setText("batteryVoltage", "-- V");
     setText("signalStrength", "-- dBm");
 
@@ -175,6 +191,27 @@ function clearDisplayedReadings() {
     setText("uptime", "--");
     setText("lastUpdate", "--");
     setText("timeSince", "--");
+
+    const alertLimit =
+        document.getElementById("alertLimit");
+
+    const offlineMinutes =
+        document.getElementById("offlineMinutes");
+
+    const lowBatteryPercent =
+        document.getElementById("lowBatteryPercent");
+
+    if (alertLimit) {
+        alertLimit.value = "";
+    }
+
+    if (offlineMinutes) {
+        offlineMinutes.value = "";
+    }
+
+    if (lowBatteryPercent) {
+        lowBatteryPercent.value = "";
+    }
 
     if (tempChart) {
         tempChart.destroy();
@@ -210,7 +247,11 @@ async function loadData() {
 
         if (!Array.isArray(data) || data.length === 0) {
             setText("status", "⚠️ No Data");
-            addActivity("No readings found for selected device");
+
+            addActivity(
+                "No readings found for selected device"
+            );
+
             return;
         }
 
@@ -235,14 +276,17 @@ async function loadData() {
             Number(latest.batteryVoltage);
 
         if (Number.isFinite(batteryVoltage)) {
+            const formattedVoltage =
+                `${batteryVoltage.toFixed(2)} V`;
+
             setText(
                 "batteryInfo",
-                `${batteryVoltage.toFixed(2)} V`
+                formattedVoltage
             );
 
             setText(
                 "batteryVoltage",
-                `${batteryVoltage.toFixed(2)} V`
+                formattedVoltage
             );
         } else {
             setText("batteryInfo", "--");
@@ -263,14 +307,17 @@ async function loadData() {
             Number(latest.signalStrength);
 
         if (Number.isFinite(signalStrength)) {
+            const formattedSignal =
+                `${signalStrength.toFixed(1)} dBm`;
+
             setText(
                 "signalInfo",
-                `${signalStrength.toFixed(1)} dBm`
+                formattedSignal
             );
 
             setText(
                 "signalStrength",
-                `${signalStrength.toFixed(1)} dBm`
+                formattedSignal
             );
         } else {
             setText("signalInfo", "--");
@@ -289,6 +336,10 @@ async function loadData() {
 
         const lastReadingTime =
             new Date(latest.timestamp);
+
+        if (Number.isNaN(lastReadingTime.getTime())) {
+            throw new Error("Invalid reading timestamp");
+        }
 
         const now = new Date();
 
@@ -319,7 +370,10 @@ async function loadData() {
         updateCharts(data);
 
     } catch (error) {
-        console.error("Could not load readings:", error);
+        console.error(
+            "Could not load readings:",
+            error
+        );
 
         setText("status", "⚠️ Error");
         addActivity("Failed to load sensor readings");
@@ -333,8 +387,12 @@ function updateCharts(data) {
         .reverse()
         .filter(item => {
             return (
-                Number.isFinite(Number(item.temperatureF)) &&
-                Number.isFinite(Number(item.humidity))
+                Number.isFinite(
+                    Number(item.temperatureF)
+                ) &&
+                Number.isFinite(
+                    Number(item.humidity)
+                )
             );
         });
 
@@ -362,8 +420,10 @@ function updateCharts(data) {
         document.getElementById("tempChart"),
         {
             type: "line",
+
             data: {
                 labels,
+
                 datasets: [
                     {
                         label: "Temperature (°F)",
@@ -372,6 +432,7 @@ function updateCharts(data) {
                     }
                 ]
             },
+
             options: {
                 responsive: true,
                 maintainAspectRatio: false
@@ -383,8 +444,10 @@ function updateCharts(data) {
         document.getElementById("humidityChart"),
         {
             type: "line",
+
             data: {
                 labels,
+
                 datasets: [
                     {
                         label: "Humidity (%)",
@@ -393,6 +456,7 @@ function updateCharts(data) {
                     }
                 ]
             },
+
             options: {
                 responsive: true,
                 maintainAspectRatio: false
@@ -402,9 +466,17 @@ function updateCharts(data) {
 }
 
 
-async function loadAlertSettings() {
+async function loadDeviceSettings() {
+    if (!selectedDeviceId) {
+        return;
+    }
+
     try {
-        const response = await fetch(SETTINGS_API);
+        const url =
+            `${SETTINGS_API}?deviceId=` +
+            encodeURIComponent(selectedDeviceId);
+
+        const response = await fetch(url);
 
         if (!response.ok) {
             throw new Error(
@@ -413,42 +485,124 @@ async function loadAlertSettings() {
         }
 
         const settings = await response.json();
-        const limit = Number(settings.highTempLimit);
 
-        if (!Number.isFinite(limit)) {
-            throw new Error("Invalid alert limit returned by AWS");
+        const highTempLimit =
+            Number(settings.highTempLimit);
+
+        const offlineMinutes =
+            Number(settings.offlineMinutes);
+
+        const lowBatteryPercent =
+            Number(settings.lowBatteryPercent);
+
+        if (
+            !Number.isFinite(highTempLimit) ||
+            !Number.isFinite(offlineMinutes) ||
+            !Number.isFinite(lowBatteryPercent)
+        ) {
+            throw new Error(
+                "Invalid device settings returned by AWS"
+            );
         }
 
-        document.getElementById("alertLimit").value = limit;
+        document
+            .getElementById("alertLimit")
+            .value = highTempLimit;
 
-        setText("currentLimit", `${limit} °F`);
+        document
+            .getElementById("offlineMinutes")
+            .value = offlineMinutes;
+
+        document
+            .getElementById("lowBatteryPercent")
+            .value = lowBatteryPercent;
+
+        setText(
+            "currentLimit",
+            `${highTempLimit} °F`
+        );
+
         setText("saveStatus", "");
 
     } catch (error) {
-        console.error("Could not load alert settings:", error);
+        console.error(
+            "Could not load device settings:",
+            error
+        );
 
         setText(
             "saveStatus",
-            "⚠ Could not load the saved alert limit."
+            "⚠ Could not load settings for this device."
         );
     }
 }
 
 
-async function saveAlertLimit() {
-    const limitInput =
-        document.getElementById("alertLimit");
+async function saveDeviceSettings() {
+    if (!selectedDeviceId) {
+        setText(
+            "saveStatus",
+            "❌ Select a device first."
+        );
 
-    const limit = Number(limitInput.value);
+        return;
+    }
+
+    const highTempLimit =
+        Number(
+            document
+                .getElementById("alertLimit")
+                .value
+        );
+
+    const offlineMinutes =
+        Number(
+            document
+                .getElementById("offlineMinutes")
+                .value
+        );
+
+    const lowBatteryPercent =
+        Number(
+            document
+                .getElementById("lowBatteryPercent")
+                .value
+        );
 
     if (
-        !Number.isFinite(limit) ||
-        limit < 32 ||
-        limit > 150
+        !Number.isFinite(highTempLimit) ||
+        highTempLimit < 32 ||
+        highTempLimit > 150
     ) {
         setText(
             "saveStatus",
-            "❌ Enter a limit between 32°F and 150°F."
+            "❌ High temperature must be between 32°F and 150°F."
+        );
+
+        return;
+    }
+
+    if (
+        !Number.isFinite(offlineMinutes) ||
+        offlineMinutes < 1 ||
+        offlineMinutes > 1440
+    ) {
+        setText(
+            "saveStatus",
+            "❌ Offline timeout must be between 1 and 1440 minutes."
+        );
+
+        return;
+    }
+
+    if (
+        !Number.isFinite(lowBatteryPercent) ||
+        lowBatteryPercent < 1 ||
+        lowBatteryPercent > 100
+    ) {
+        setText(
+            "saveStatus",
+            "❌ Low battery alert must be between 1% and 100%."
         );
 
         return;
@@ -459,11 +613,16 @@ async function saveAlertLimit() {
             SETTINGS_API,
             {
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
-                    highTempLimit: limit
+                    deviceId: selectedDeviceId,
+                    highTempLimit,
+                    offlineMinutes,
+                    lowBatteryPercent
                 })
             }
         );
@@ -479,24 +638,32 @@ async function saveAlertLimit() {
 
         setText(
             "saveStatus",
-            "✅ Alert limit updated."
+            "✅ Device settings updated."
         );
 
         setText(
             "currentLimit",
-            `${limit} °F`
+            `${highTempLimit} °F`
         );
 
+        const selectedName =
+            document
+                .getElementById("selectedDeviceName")
+                ?.textContent || selectedDeviceId;
+
         addActivity(
-            `⚙ Alert limit changed to ${limit} °F`
+            `⚙ Settings updated for ${selectedName}`
         );
 
     } catch (error) {
-        console.error("Could not save alert limit:", error);
+        console.error(
+            "Could not save device settings:",
+            error
+        );
 
         setText(
             "saveStatus",
-            "❌ Failed to update alert limit."
+            "❌ Failed to update device settings."
         );
     }
 }
@@ -532,9 +699,11 @@ async function subscribeEmail() {
             SUBSCRIBE_API,
             {
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
                     email,
                     deviceId: selectedDeviceId
@@ -558,7 +727,8 @@ async function subscribeEmail() {
         );
 
         const selectedName =
-            document.getElementById("selectedDeviceName")
+            document
+                .getElementById("selectedDeviceName")
                 ?.textContent || selectedDeviceId;
 
         addActivity(
@@ -568,7 +738,10 @@ async function subscribeEmail() {
         emailInput.value = "";
 
     } catch (error) {
-        console.error("Could not subscribe email:", error);
+        console.error(
+            "Could not subscribe email:",
+            error
+        );
 
         setText(
             "emailStatus",
@@ -587,10 +760,12 @@ document
 
 
 async function initializeDashboard() {
-    await loadAlertSettings();
     await loadDevices();
 
-    setInterval(loadData, 15000);
+    setInterval(
+        loadData,
+        15000
+    );
 }
 
 
