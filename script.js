@@ -81,7 +81,6 @@ async function loadDevices() {
         }
 
         devices = result;
-
         selector.innerHTML = "";
 
         for (const device of devices) {
@@ -151,11 +150,11 @@ async function changeSelectedDevice() {
     updateSelectedDeviceInformation();
     clearDisplayedReadings();
 
-    addActivity(
-        `Selected ${
-            document.getElementById("selectedDeviceName").textContent
-        }`
-    );
+    const selectedName =
+        document.getElementById("selectedDeviceName")?.textContent ||
+        selectedDeviceId;
+
+    addActivity(`Selected ${selectedName}`);
 
     await loadData();
 }
@@ -363,10 +362,8 @@ function updateCharts(data) {
         document.getElementById("tempChart"),
         {
             type: "line",
-
             data: {
                 labels,
-
                 datasets: [
                     {
                         label: "Temperature (°F)",
@@ -375,7 +372,6 @@ function updateCharts(data) {
                     }
                 ]
             },
-
             options: {
                 responsive: true,
                 maintainAspectRatio: false
@@ -387,10 +383,8 @@ function updateCharts(data) {
         document.getElementById("humidityChart"),
         {
             type: "line",
-
             data: {
                 labels,
-
                 datasets: [
                     {
                         label: "Humidity (%)",
@@ -399,7 +393,6 @@ function updateCharts(data) {
                     }
                 ]
             },
-
             options: {
                 responsive: true,
                 maintainAspectRatio: false
@@ -466,11 +459,9 @@ async function saveAlertLimit() {
             SETTINGS_API,
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify({
                     highTempLimit: limit
                 })
@@ -518,6 +509,15 @@ async function subscribeEmail() {
     const email =
         emailInput.value.trim().toLowerCase();
 
+    if (!selectedDeviceId) {
+        setText(
+            "emailStatus",
+            "❌ Select a device first."
+        );
+
+        return;
+    }
+
     if (!email || !email.includes("@")) {
         setText(
             "emailStatus",
@@ -532,13 +532,12 @@ async function subscribeEmail() {
             SUBSCRIBE_API,
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify({
-                    email
+                    email,
+                    deviceId: selectedDeviceId
                 })
             }
         );
@@ -558,8 +557,12 @@ async function subscribeEmail() {
             "✅ Check your inbox for confirmation."
         );
 
+        const selectedName =
+            document.getElementById("selectedDeviceName")
+                ?.textContent || selectedDeviceId;
+
         addActivity(
-            `📧 Subscription requested for ${email}`
+            `📧 Subscription requested for ${email} on ${selectedName}`
         );
 
         emailInput.value = "";
