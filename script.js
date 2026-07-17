@@ -15,6 +15,28 @@ let tempChart = null;
 let humidityChart = null;
 
 
+function fahrenheitToCelsius(fahrenheit) {
+    const value = Number(fahrenheit);
+
+    if (!Number.isFinite(value)) {
+        return NaN;
+    }
+
+    return (value - 32) * 5 / 9;
+}
+
+
+function celsiusToFahrenheit(celsius) {
+    const value = Number(celsius);
+
+    if (!Number.isFinite(value)) {
+        return NaN;
+    }
+
+    return (value * 9 / 5) + 32;
+}
+
+
 function addActivity(message) {
     const log = document.getElementById("activityLog");
 
@@ -188,10 +210,10 @@ async function changeSelectedDevice() {
 
 
 function clearDisplayedReadings() {
-    setText("temperature", "-- °F");
+    setText("temperature", "-- °C");
     setText("humidity", "-- %");
     setText("status", "Loading...");
-    setText("currentLimit", "-- °F");
+    setText("currentLimit", "-- °C");
     setText("batteryVoltage", "-- V");
     setText("signalStrength", "-- dBm");
 
@@ -272,9 +294,17 @@ async function loadData() {
 
         const latest = data[0];
 
+        const temperatureF =
+            Number(latest.temperatureF);
+
+        const temperatureC =
+            fahrenheitToCelsius(temperatureF);
+
         setText(
             "temperature",
-            `${latest.temperatureF ?? "--"} °F`
+            Number.isFinite(temperatureC)
+                ? `${temperatureC.toFixed(1)} °C`
+                : "-- °C"
         );
 
         setText(
@@ -409,7 +439,7 @@ function updateCharts(data) {
     );
 
     const temperatures = chartData.map(item =>
-        Number(item.temperatureF)
+        fahrenheitToCelsius(item.temperatureF)
     );
 
     const humidities = chartData.map(item =>
@@ -434,7 +464,7 @@ function updateCharts(data) {
 
                 datasets: [
                     {
-                        label: "Temperature (°F)",
+                        label: "Temperature (°C)",
                         data: temperatures,
                         tension: 0.35
                     }
@@ -494,8 +524,11 @@ async function loadDeviceSettings() {
 
         const settings = await response.json();
 
-        const highTempLimit =
+        const highTempLimitF =
             Number(settings.highTempLimit);
+
+        const highTempLimitC =
+            fahrenheitToCelsius(highTempLimitF);
 
         const offlineMinutes =
             Number(settings.offlineMinutes);
@@ -504,7 +537,7 @@ async function loadDeviceSettings() {
             Number(settings.lowBatteryPercent);
 
         if (
-            !Number.isFinite(highTempLimit) ||
+            !Number.isFinite(highTempLimitC) ||
             !Number.isFinite(offlineMinutes) ||
             !Number.isFinite(lowBatteryPercent)
         ) {
@@ -515,7 +548,7 @@ async function loadDeviceSettings() {
 
         document
             .getElementById("alertLimit")
-            .value = highTempLimit;
+            .value = highTempLimitC.toFixed(1);
 
         document
             .getElementById("offlineMinutes")
@@ -527,7 +560,7 @@ async function loadDeviceSettings() {
 
         setText(
             "currentLimit",
-            `${highTempLimit} °F`
+            `${highTempLimitC.toFixed(1)} °C`
         );
 
         setText("saveStatus", "");
@@ -538,7 +571,7 @@ async function loadDeviceSettings() {
 
         if (selectedDevice) {
             selectedDevice.highTempLimit =
-                highTempLimit;
+                highTempLimitF;
 
             selectedDevice.offlineMinutes =
                 offlineMinutes;
@@ -571,12 +604,15 @@ async function saveDeviceSettings() {
         return;
     }
 
-    const highTempLimit =
+    const highTempLimitC =
         Number(
             document
                 .getElementById("alertLimit")
                 .value
         );
+
+    const highTempLimitF =
+        celsiusToFahrenheit(highTempLimitC);
 
     const offlineMinutes =
         Number(
@@ -593,13 +629,13 @@ async function saveDeviceSettings() {
         );
 
     if (
-        !Number.isFinite(highTempLimit) ||
-        highTempLimit < 32 ||
-        highTempLimit > 150
+        !Number.isFinite(highTempLimitC) ||
+        highTempLimitC < 0 ||
+        highTempLimitC > 65
     ) {
         setText(
             "saveStatus",
-            "❌ High temperature must be between 32°F and 150°F."
+            "❌ High temperature must be between 0°C and 65°C."
         );
 
         return;
@@ -643,7 +679,7 @@ async function saveDeviceSettings() {
 
                 body: JSON.stringify({
                     deviceId: selectedDeviceId,
-                    highTempLimit,
+                    highTempLimit: highTempLimitF,
                     offlineMinutes,
                     lowBatteryPercent
                 })
@@ -666,7 +702,7 @@ async function saveDeviceSettings() {
 
         setText(
             "currentLimit",
-            `${highTempLimit} °F`
+            `${highTempLimitC.toFixed(1)} °C`
         );
 
         const selectedDevice = devices.find(
@@ -675,7 +711,7 @@ async function saveDeviceSettings() {
 
         if (selectedDevice) {
             selectedDevice.highTempLimit =
-                highTempLimit;
+                highTempLimitF;
 
             selectedDevice.offlineMinutes =
                 offlineMinutes;

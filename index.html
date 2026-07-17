@@ -44,7 +44,7 @@
 
         <div class="card">
             <h3>🌡 Temperature</h3>
-            <p class="metric" id="temperature">-- °F</p>
+            <p class="metric" id="temperature">-- °C</p>
         </div>
 
         <div class="card">
@@ -59,7 +59,7 @@
 
         <div class="card">
             <h3>⚠ Alert Limit</h3>
-            <p class="metric" id="currentLimit">-- °F</p>
+            <p class="metric" id="currentLimit">-- °C</p>
         </div>
 
         <div class="card">
@@ -144,14 +144,15 @@
             <h2>Device Settings</h2>
 
             <label for="alertLimit">
-                High Temperature Limit (°F)
+                High Temperature Limit (°C)
             </label>
 
             <input
                 type="number"
                 id="alertLimit"
-                min="32"
-                max="150"
+                min="0"
+                max="65"
+                step="0.1"
             >
 
             <label for="offlineMinutes">
