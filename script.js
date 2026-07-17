@@ -8,6 +8,9 @@ const SUBSCRIBE_API = `${API_BASE}/subscribe`;
 const SUBSCRIBERS_API = `${API_BASE}/subscribers`;
 const UNSUBSCRIBE_API = `${API_BASE}/unsubscribe`;
 
+const MIN_ALERT_TEMPERATURE_C = -80;
+const MAX_ALERT_TEMPERATURE_C = 60;
+
 let devices = [];
 let selectedDeviceId = "";
 
@@ -146,6 +149,7 @@ async function loadDevices() {
 
         setText("selectedDeviceLocation", "--");
         setText("status", "⚠️ Error");
+
         setText(
             "subscriberList",
             "Could not load the device list."
@@ -229,26 +233,9 @@ function clearDisplayedReadings() {
     setText("subscriberList", "Loading subscribers...");
     setText("subscriberCounts", "");
 
-    const alertLimit =
-        document.getElementById("alertLimit");
-
-    const offlineMinutes =
-        document.getElementById("offlineMinutes");
-
-    const lowBatteryPercent =
-        document.getElementById("lowBatteryPercent");
-
-    if (alertLimit) {
-        alertLimit.value = "";
-    }
-
-    if (offlineMinutes) {
-        offlineMinutes.value = "";
-    }
-
-    if (lowBatteryPercent) {
-        lowBatteryPercent.value = "";
-    }
+    document.getElementById("alertLimit").value = "";
+    document.getElementById("offlineMinutes").value = "";
+    document.getElementById("lowBatteryPercent").value = "";
 
     if (tempChart) {
         tempChart.destroy();
@@ -294,11 +281,8 @@ async function loadData() {
 
         const latest = data[0];
 
-        const temperatureF =
-            Number(latest.temperatureF);
-
         const temperatureC =
-            fahrenheitToCelsius(temperatureF);
+            fahrenheitToCelsius(latest.temperatureF);
 
         setText(
             "temperature",
@@ -372,10 +356,8 @@ async function loadData() {
             throw new Error("Invalid reading timestamp");
         }
 
-        const now = new Date();
-
         const minutesSinceLastReading =
-            (now - lastReadingTime) / 1000 / 60;
+            (new Date() - lastReadingTime) / 1000 / 60;
 
         setText(
             "lastUpdate",
@@ -423,16 +405,10 @@ function updateCharts(data) {
     const chartData = data
         .slice()
         .reverse()
-        .filter(item => {
-            return (
-                Number.isFinite(
-                    Number(item.temperatureF)
-                ) &&
-                Number.isFinite(
-                    Number(item.humidity)
-                )
-            );
-        });
+        .filter(item =>
+            Number.isFinite(Number(item.temperatureF)) &&
+            Number.isFinite(Number(item.humidity))
+        );
 
     const labels = chartData.map(item =>
         new Date(item.timestamp).toLocaleTimeString()
@@ -546,17 +522,14 @@ async function loadDeviceSettings() {
             );
         }
 
-        document
-            .getElementById("alertLimit")
-            .value = highTempLimitC.toFixed(1);
+        document.getElementById("alertLimit").value =
+            highTempLimitC.toFixed(1);
 
-        document
-            .getElementById("offlineMinutes")
-            .value = offlineMinutes;
+        document.getElementById("offlineMinutes").value =
+            offlineMinutes;
 
-        document
-            .getElementById("lowBatteryPercent")
-            .value = lowBatteryPercent;
+        document.getElementById("lowBatteryPercent").value =
+            lowBatteryPercent;
 
         setText(
             "currentLimit",
@@ -606,36 +579,27 @@ async function saveDeviceSettings() {
 
     const highTempLimitC =
         Number(
-            document
-                .getElementById("alertLimit")
-                .value
+            document.getElementById("alertLimit").value
         );
-
-    const highTempLimitF =
-        celsiusToFahrenheit(highTempLimitC);
 
     const offlineMinutes =
         Number(
-            document
-                .getElementById("offlineMinutes")
-                .value
+            document.getElementById("offlineMinutes").value
         );
 
     const lowBatteryPercent =
         Number(
-            document
-                .getElementById("lowBatteryPercent")
-                .value
+            document.getElementById("lowBatteryPercent").value
         );
 
     if (
         !Number.isFinite(highTempLimitC) ||
-        highTempLimitC < 0 ||
-        highTempLimitC > 65
+        highTempLimitC < MIN_ALERT_TEMPERATURE_C ||
+        highTempLimitC > MAX_ALERT_TEMPERATURE_C
     ) {
         setText(
             "saveStatus",
-            "❌ High temperature must be between 0°C and 65°C."
+            "❌ Temperature threshold must be between -80°C and 60°C."
         );
 
         return;
@@ -666,6 +630,9 @@ async function saveDeviceSettings() {
 
         return;
     }
+
+    const highTempLimitF =
+        celsiusToFahrenheit(highTempLimitC);
 
     try {
         const response = await fetch(
@@ -800,13 +767,8 @@ async function subscribeEmail() {
             "✅ Check your inbox for confirmation."
         );
 
-        const selectedName =
-            document
-                .getElementById("selectedDeviceName")
-                ?.textContent || selectedDeviceId;
-
         addActivity(
-            `📧 Subscription requested for ${email} on ${selectedName}`
+            `📧 Subscription requested for ${email}`
         );
 
         emailInput.value = "";
@@ -933,8 +895,6 @@ async function loadSubscribers() {
                 subscriptionArn === "PendingConfirmation"
             ) {
                 removeButton.disabled = true;
-                removeButton.title =
-                    "Pending subscriptions must be managed in SNS.";
             } else {
                 removeButton.addEventListener(
                     "click",
@@ -1024,7 +984,7 @@ async function removeSubscriber(
         );
 
         addActivity(
-            `📧 Removed ${maskedEmail} from selected device`
+            `📧 Removed ${maskedEmail}`
         );
 
         await loadSubscribers();
