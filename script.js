@@ -8,9 +8,6 @@ const SUBSCRIBE_API = `${API_BASE}/subscribe`;
 const SUBSCRIBERS_API = `${API_BASE}/subscribers`;
 const UNSUBSCRIBE_API = `${API_BASE}/unsubscribe`;
 
-const MIN_ALERT_TEMPERATURE_C = -80;
-const MAX_ALERT_TEMPERATURE_C = 60;
-
 let devices = [];
 let selectedDeviceId = "";
 
@@ -37,6 +34,64 @@ function celsiusToFahrenheit(celsius) {
     }
 
     return (value * 9 / 5) + 32;
+}
+
+
+function getTemperatureC(reading) {
+    const directCelsius = Number(reading.temperatureC);
+
+    if (Number.isFinite(directCelsius)) {
+        return directCelsius;
+    }
+
+    return fahrenheitToCelsius(reading.temperatureF);
+}
+
+
+function getSignalStrength(reading) {
+    const loraRssi = Number(reading.rssi);
+
+    if (Number.isFinite(loraRssi)) {
+        return loraRssi;
+    }
+
+    return Number(reading.signalStrength);
+}
+
+
+function getUptimeSeconds(reading) {
+    const loraUptime = Number(reading.uptimeSeconds);
+
+    if (Number.isFinite(loraUptime)) {
+        return loraUptime;
+    }
+
+    return Number(reading.uptime);
+}
+
+
+function isLoRaReading(reading) {
+    return (
+        reading.nodeId !== undefined ||
+        reading.rssi !== undefined ||
+        reading.snr !== undefined ||
+        reading.sensorMac !== undefined
+    );
+}
+
+
+function parseReadingTime(timestamp) {
+    const raw = String(timestamp ?? "").trim();
+
+    if (!raw) {
+        return new Date(NaN);
+    }
+
+    if (/^\d+$/.test(raw)) {
+        return new Date(Number(raw));
+    }
+
+    return new Date(raw);
 }
 
 
@@ -174,7 +229,7 @@ function updateSelectedDeviceInformation() {
         selectedDevice.deviceId;
 
     const location =
-        selectedDevice.location ||
+        selectedDevice.location?.trim() ||
         "Location not set";
 
     setText("selectedDeviceName", name);
@@ -233,9 +288,26 @@ function clearDisplayedReadings() {
     setText("subscriberList", "Loading subscribers...");
     setText("subscriberCounts", "");
 
-    document.getElementById("alertLimit").value = "";
-    document.getElementById("offlineMinutes").value = "";
-    document.getElementById("lowBatteryPercent").value = "";
+    const alertLimit =
+        document.getElementById("alertLimit");
+
+    const offlineMinutes =
+        document.getElementById("offlineMinutes");
+
+    const lowBatteryPercent =
+        document.getElementById("lowBatteryPercent");
+
+    if (alertLimit) {
+        alertLimit.value = "";
+    }
+
+    if (offlineMinutes) {
+        offlineMinutes.value = "";
+    }
+
+    if (lowBatteryPercent) {
+        lowBatteryPercent.value = "";
+    }
 
     if (tempChart) {
         tempChart.destroy();
@@ -271,18 +343,18 @@ async function loadData() {
 
         if (!Array.isArray(data) || data.length === 0) {
             setText("status", "⚠️ No Data");
-
-            addActivity(
-                "No readings found for selected device"
-            );
-
+            addActivity("No readings found for selected device");
             return;
         }
 
         const latest = data[0];
+        const loRaDevice = isLoRaReading(latest);
 
         const temperatureC =
-            fahrenheitToCelsius(latest.temperatureF);
+            getTemperatureC(latest);
+
+        const humidity =
+            Number(latest.humidity);
 
         setText(
             "temperature",
@@ -293,12 +365,19 @@ async function loadData() {
 
         setText(
             "humidity",
-            `${latest.humidity ?? "--"} %`
+            Number.isFinite(humidity)
+                ? `${humidity.toFixed(1)} %`
+                : "-- %"
         );
 
         setText(
             "firmwareVersion",
-            latest.firmwareVersion || "--"
+            latest.firmwareVersion ||
+            (
+                loRaDevice
+                    ? `Packet v${latest.packetVersion ?? "--"}`
+                    : "--"
+            )
         );
 
         const batteryVoltage =
@@ -326,7 +405,7 @@ async function loadData() {
         );
 
         const signalStrength =
-            Number(latest.signalStrength);
+            getSignalStrength(latest);
 
         if (Number.isFinite(signalStrength)) {
             const formattedSignal =
@@ -341,23 +420,35 @@ async function loadData() {
 
         setText(
             "powerSource",
-            latest.powerSource || "--"
+            loRaDevice
+                ? (
+                    `LoRa${
+                        latest.snr !== undefined
+                            ? ` / SNR ${latest.snr} dB`
+                            : ""
+                    }`
+                )
+                : (latest.powerSource || "--")
         );
 
         setText(
             "uptime",
-            formatUptime(latest.uptime)
+            formatUptime(
+                getUptimeSeconds(latest)
+            )
         );
 
         const lastReadingTime =
-            new Date(latest.timestamp);
+            parseReadingTime(latest.timestamp);
 
         if (Number.isNaN(lastReadingTime.getTime())) {
             throw new Error("Invalid reading timestamp");
         }
 
         const minutesSinceLastReading =
-            (new Date() - lastReadingTime) / 1000 / 60;
+            (new Date() - lastReadingTime) /
+            1000 /
+            60;
 
         setText(
             "lastUpdate",
@@ -370,7 +461,8 @@ async function loadData() {
         );
 
         const selectedDevice = devices.find(
-            device => device.deviceId === selectedDeviceId
+            device =>
+                device.deviceId === selectedDeviceId
         );
 
         const offlineLimit =
@@ -379,12 +471,23 @@ async function loadData() {
         const statusElement =
             document.getElementById("status");
 
-        if (minutesSinceLastReading > offlineLimit) {
-            statusElement.textContent = "🔴 Offline";
-            statusElement.className = "metric offline";
-        } else {
-            statusElement.textContent = "🟢 Online";
-            statusElement.className = "metric online";
+        if (statusElement) {
+            if (
+                minutesSinceLastReading >
+                offlineLimit
+            ) {
+                statusElement.textContent =
+                    "🔴 Offline";
+
+                statusElement.className =
+                    "metric offline";
+            } else {
+                statusElement.textContent =
+                    "🟢 Online";
+
+                statusElement.className =
+                    "metric online";
+            }
         }
 
         updateCharts(data);
@@ -405,21 +508,38 @@ function updateCharts(data) {
     const chartData = data
         .slice()
         .reverse()
-        .filter(item =>
-            Number.isFinite(Number(item.temperatureF)) &&
-            Number.isFinite(Number(item.humidity))
-        );
+        .map(item => ({
+            timestamp:
+                parseReadingTime(item.timestamp),
+
+            temperatureC:
+                getTemperatureC(item),
+
+            humidity:
+                Number(item.humidity)
+        }))
+        .filter(item => (
+            !Number.isNaN(
+                item.timestamp.getTime()
+            ) &&
+            Number.isFinite(
+                item.temperatureC
+            )
+        ));
 
     const labels = chartData.map(item =>
-        new Date(item.timestamp).toLocaleTimeString()
+        item.timestamp.toLocaleTimeString()
     );
 
-    const temperatures = chartData.map(item =>
-        fahrenheitToCelsius(item.temperatureF)
+    const temperatures = chartData.map(
+        item => item.temperatureC
     );
 
-    const humidities = chartData.map(item =>
-        Number(item.humidity)
+    const humidities = chartData.map(
+        item =>
+            Number.isFinite(item.humidity)
+                ? item.humidity
+                : null
     );
 
     if (tempChart) {
@@ -449,7 +569,19 @@ function updateCharts(data) {
 
             options: {
                 responsive: true,
-                maintainAspectRatio: false
+                maintainAspectRatio: false,
+
+                scales: {
+                    y: {
+                        min: -80,
+                        max: 60,
+
+                        title: {
+                            display: true,
+                            text: "Temperature (°C)"
+                        }
+                    }
+                }
             }
         }
     );
@@ -504,7 +636,9 @@ async function loadDeviceSettings() {
             Number(settings.highTempLimit);
 
         const highTempLimitC =
-            fahrenheitToCelsius(highTempLimitF);
+            fahrenheitToCelsius(
+                highTempLimitF
+            );
 
         const offlineMinutes =
             Number(settings.offlineMinutes);
@@ -522,13 +656,19 @@ async function loadDeviceSettings() {
             );
         }
 
-        document.getElementById("alertLimit").value =
+        document
+            .getElementById("alertLimit")
+            .value =
             highTempLimitC.toFixed(1);
 
-        document.getElementById("offlineMinutes").value =
+        document
+            .getElementById("offlineMinutes")
+            .value =
             offlineMinutes;
 
-        document.getElementById("lowBatteryPercent").value =
+        document
+            .getElementById("lowBatteryPercent")
+            .value =
             lowBatteryPercent;
 
         setText(
@@ -539,7 +679,8 @@ async function loadDeviceSettings() {
         setText("saveStatus", "");
 
         const selectedDevice = devices.find(
-            device => device.deviceId === selectedDeviceId
+            device =>
+                device.deviceId === selectedDeviceId
         );
 
         if (selectedDevice) {
@@ -579,27 +720,38 @@ async function saveDeviceSettings() {
 
     const highTempLimitC =
         Number(
-            document.getElementById("alertLimit").value
+            document
+                .getElementById("alertLimit")
+                .value
+        );
+
+    const highTempLimitF =
+        celsiusToFahrenheit(
+            highTempLimitC
         );
 
     const offlineMinutes =
         Number(
-            document.getElementById("offlineMinutes").value
+            document
+                .getElementById("offlineMinutes")
+                .value
         );
 
     const lowBatteryPercent =
         Number(
-            document.getElementById("lowBatteryPercent").value
+            document
+                .getElementById("lowBatteryPercent")
+                .value
         );
 
     if (
         !Number.isFinite(highTempLimitC) ||
-        highTempLimitC < MIN_ALERT_TEMPERATURE_C ||
-        highTempLimitC > MAX_ALERT_TEMPERATURE_C
+        highTempLimitC < -80 ||
+        highTempLimitC > 60
     ) {
         setText(
             "saveStatus",
-            "❌ Temperature threshold must be between -80°C and 60°C."
+            "❌ High temperature must be between -80°C and 60°C."
         );
 
         return;
@@ -631,9 +783,6 @@ async function saveDeviceSettings() {
         return;
     }
 
-    const highTempLimitF =
-        celsiusToFahrenheit(highTempLimitC);
-
     try {
         const response = await fetch(
             SETTINGS_API,
@@ -641,19 +790,26 @@ async function saveDeviceSettings() {
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type":
+                        "application/json"
                 },
 
                 body: JSON.stringify({
-                    deviceId: selectedDeviceId,
-                    highTempLimit: highTempLimitF,
+                    deviceId:
+                        selectedDeviceId,
+
+                    highTempLimit:
+                        highTempLimitF,
+
                     offlineMinutes,
+
                     lowBatteryPercent
                 })
             }
         );
 
-        const result = await response.json();
+        const result =
+            await response.json();
 
         if (!response.ok) {
             throw new Error(
@@ -672,9 +828,12 @@ async function saveDeviceSettings() {
             `${highTempLimitC.toFixed(1)} °C`
         );
 
-        const selectedDevice = devices.find(
-            device => device.deviceId === selectedDeviceId
-        );
+        const selectedDevice =
+            devices.find(
+                device =>
+                    device.deviceId ===
+                    selectedDeviceId
+            );
 
         if (selectedDevice) {
             selectedDevice.highTempLimit =
@@ -689,8 +848,11 @@ async function saveDeviceSettings() {
 
         const selectedName =
             document
-                .getElementById("selectedDeviceName")
-                ?.textContent || selectedDeviceId;
+                .getElementById(
+                    "selectedDeviceName"
+                )
+                ?.textContent ||
+            selectedDeviceId;
 
         addActivity(
             `⚙ Settings updated for ${selectedName}`
@@ -712,10 +874,14 @@ async function saveDeviceSettings() {
 
 async function subscribeEmail() {
     const emailInput =
-        document.getElementById("emailAddress");
+        document.getElementById(
+            "emailAddress"
+        );
 
     const email =
-        emailInput.value.trim().toLowerCase();
+        emailInput.value
+            .trim()
+            .toLowerCase();
 
     if (!selectedDeviceId) {
         setText(
@@ -726,7 +892,10 @@ async function subscribeEmail() {
         return;
     }
 
-    if (!email || !email.includes("@")) {
+    if (
+        !email ||
+        !email.includes("@")
+    ) {
         setText(
             "emailStatus",
             "❌ Enter a valid email address."
@@ -742,17 +911,20 @@ async function subscribeEmail() {
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type":
+                        "application/json"
                 },
 
                 body: JSON.stringify({
                     email,
-                    deviceId: selectedDeviceId
+                    deviceId:
+                        selectedDeviceId
                 })
             }
         );
 
-        const result = await response.json();
+        const result =
+            await response.json();
 
         if (!response.ok) {
             throw new Error(
@@ -767,8 +939,16 @@ async function subscribeEmail() {
             "✅ Check your inbox for confirmation."
         );
 
+        const selectedName =
+            document
+                .getElementById(
+                    "selectedDeviceName"
+                )
+                ?.textContent ||
+            selectedDeviceId;
+
         addActivity(
-            `📧 Subscription requested for ${email}`
+            `📧 Subscription requested for ${email} on ${selectedName}`
         );
 
         emailInput.value = "";
@@ -783,7 +963,8 @@ async function subscribeEmail() {
 
         setText(
             "emailStatus",
-            error.message || "❌ Subscription failed."
+            error.message ||
+            "❌ Subscription failed."
         );
     }
 }
@@ -791,7 +972,9 @@ async function subscribeEmail() {
 
 async function loadSubscribers() {
     const container =
-        document.getElementById("subscriberList");
+        document.getElementById(
+            "subscriberList"
+        );
 
     if (!selectedDeviceId) {
         container.textContent =
@@ -801,20 +984,49 @@ async function loadSubscribers() {
         return;
     }
 
-    container.textContent = "Loading subscribers...";
+    container.textContent =
+        "Loading subscribers...";
+
     setText("subscriberCounts", "");
 
     try {
         const url =
             `${SUBSCRIBERS_API}?deviceId=` +
-            encodeURIComponent(selectedDeviceId);
+            encodeURIComponent(
+                selectedDeviceId
+            );
 
-        const response = await fetch(url);
-        const result = await response.json();
+        const response =
+            await fetch(url);
+
+        const result =
+            await response.json();
 
         if (!response.ok) {
+            const message =
+                String(
+                    result.message || ""
+                );
+
+            if (
+                response.status === 400 &&
+                message
+                    .toLowerCase()
+                    .includes("alert topic")
+            ) {
+                container.textContent =
+                    "Email alerts are not configured for this device yet.";
+
+                setText(
+                    "subscriberCounts",
+                    ""
+                );
+
+                return;
+            }
+
             throw new Error(
-                result.message ||
+                message ||
                 `Subscriber request failed: ${response.status}`
             );
         }
@@ -822,11 +1034,15 @@ async function loadSubscribers() {
         container.innerHTML = "";
 
         const subscribers =
-            Array.isArray(result.subscribers)
+            Array.isArray(
+                result.subscribers
+            )
                 ? result.subscribers
                 : [];
 
-        if (subscribers.length === 0) {
+        if (
+            subscribers.length === 0
+        ) {
             const emptyMessage =
                 document.createElement("p");
 
@@ -836,33 +1052,48 @@ async function loadSubscribers() {
             emptyMessage.textContent =
                 "No email subscribers for this device.";
 
-            container.appendChild(emptyMessage);
+            container.appendChild(
+                emptyMessage
+            );
         }
 
-        for (const subscriber of subscribers) {
+        for (
+            const subscriber
+            of subscribers
+        ) {
             const row =
-                document.createElement("div");
+                document.createElement(
+                    "div"
+                );
 
-            row.className = "subscriber-row";
+            row.className =
+                "subscriber-row";
 
             const details =
-                document.createElement("div");
+                document.createElement(
+                    "div"
+                );
 
             details.className =
                 "subscriber-details";
 
             const emailLine =
-                document.createElement("strong");
+                document.createElement(
+                    "strong"
+                );
 
             emailLine.textContent =
                 subscriber.email ||
                 "Hidden subscriber";
 
             const statusLine =
-                document.createElement("span");
+                document.createElement(
+                    "span"
+                );
 
             const isConfirmed =
-                subscriber.status === "Confirmed";
+                subscriber.status ===
+                "Confirmed";
 
             statusLine.className =
                 isConfirmed
@@ -874,27 +1105,43 @@ async function loadSubscribers() {
                     ? "✓ Confirmed"
                     : "⏳ Pending confirmation";
 
-            details.appendChild(emailLine);
-            details.appendChild(statusLine);
+            details.appendChild(
+                emailLine
+            );
+
+            details.appendChild(
+                statusLine
+            );
 
             const removeButton =
-                document.createElement("button");
+                document.createElement(
+                    "button"
+                );
 
-            removeButton.type = "button";
+            removeButton.type =
+                "button";
+
             removeButton.className =
                 "remove-subscriber-button";
 
-            removeButton.textContent = "Remove";
+            removeButton.textContent =
+                "Remove";
 
             const subscriptionArn =
-                subscriber.subscriptionArn || "";
+                subscriber.subscriptionArn ||
+                "";
 
             if (
                 !isConfirmed ||
                 !subscriptionArn ||
-                subscriptionArn === "PendingConfirmation"
+                subscriptionArn ===
+                    "PendingConfirmation"
             ) {
-                removeButton.disabled = true;
+                removeButton.disabled =
+                    true;
+
+                removeButton.title =
+                    "Pending subscriptions must be managed in SNS.";
             } else {
                 removeButton.addEventListener(
                     "click",
@@ -908,7 +1155,9 @@ async function loadSubscribers() {
             }
 
             row.appendChild(details);
-            row.appendChild(removeButton);
+            row.appendChild(
+                removeButton
+            );
 
             container.appendChild(row);
         }
@@ -944,9 +1193,10 @@ async function removeSubscriber(
         return;
     }
 
-    const confirmed = window.confirm(
-        `Remove ${maskedEmail} from alerts for this device?`
-    );
+    const confirmed =
+        window.confirm(
+            `Remove ${maskedEmail} from alerts for this device?`
+        );
 
     if (!confirmed) {
         return;
@@ -959,17 +1209,21 @@ async function removeSubscriber(
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type":
+                        "application/json"
                 },
 
                 body: JSON.stringify({
-                    deviceId: selectedDeviceId,
+                    deviceId:
+                        selectedDeviceId,
+
                     subscriptionArn
                 })
             }
         );
 
-        const result = await response.json();
+        const result =
+            await response.json();
 
         if (!response.ok) {
             throw new Error(
@@ -984,7 +1238,7 @@ async function removeSubscriber(
         );
 
         addActivity(
-            `📧 Removed ${maskedEmail}`
+            `📧 Removed ${maskedEmail} from selected device`
         );
 
         await loadSubscribers();
@@ -997,7 +1251,10 @@ async function removeSubscriber(
 
         setText(
             "emailStatus",
-            `❌ ${error.message || "Could not remove subscriber."}`
+            `❌ ${
+                error.message ||
+                "Could not remove subscriber."
+            }`
         );
     }
 }
