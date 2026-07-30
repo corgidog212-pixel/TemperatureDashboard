@@ -15,6 +15,10 @@ let tempChart = null;
 let humidityChart = null;
 
 
+/* --------------------------------------------------
+   Conversion and reading helpers
+-------------------------------------------------- */
+
 function fahrenheitToCelsius(fahrenheit) {
     const value = Number(fahrenheit);
 
@@ -38,10 +42,10 @@ function celsiusToFahrenheit(celsius) {
 
 
 function getTemperatureC(reading) {
-    const directCelsius = Number(reading.temperatureC);
+    const temperatureC = Number(reading.temperatureC);
 
-    if (Number.isFinite(directCelsius)) {
-        return directCelsius;
+    if (Number.isFinite(temperatureC)) {
+        return temperatureC;
     }
 
     return fahrenheitToCelsius(reading.temperatureF);
@@ -49,10 +53,10 @@ function getTemperatureC(reading) {
 
 
 function getSignalStrength(reading) {
-    const loraRssi = Number(reading.rssi);
+    const loRaRssi = Number(reading.rssi);
 
-    if (Number.isFinite(loraRssi)) {
-        return loraRssi;
+    if (Number.isFinite(loRaRssi)) {
+        return loRaRssi;
     }
 
     return Number(reading.signalStrength);
@@ -60,10 +64,10 @@ function getSignalStrength(reading) {
 
 
 function getUptimeSeconds(reading) {
-    const loraUptime = Number(reading.uptimeSeconds);
+    const loRaUptime = Number(reading.uptimeSeconds);
 
-    if (Number.isFinite(loraUptime)) {
-        return loraUptime;
+    if (Number.isFinite(loRaUptime)) {
+        return loRaUptime;
     }
 
     return Number(reading.uptime);
@@ -75,7 +79,8 @@ function isLoRaReading(reading) {
         reading.nodeId !== undefined ||
         reading.rssi !== undefined ||
         reading.snr !== undefined ||
-        reading.sensorMac !== undefined
+        reading.sensorMac !== undefined ||
+        reading.gatewayMac !== undefined
     );
 }
 
@@ -87,11 +92,28 @@ function parseReadingTime(timestamp) {
         return new Date(NaN);
     }
 
+    /*
+     * LoRa timestamps are currently stored as millisecond
+     * numbers, while Boron timestamps may be ISO strings.
+     */
     if (/^\d+$/.test(raw)) {
         return new Date(Number(raw));
     }
 
     return new Date(raw);
+}
+
+
+/* --------------------------------------------------
+   General display helpers
+-------------------------------------------------- */
+
+function setText(elementId, value) {
+    const element = document.getElementById(elementId);
+
+    if (element) {
+        element.textContent = value;
+    }
 }
 
 
@@ -112,15 +134,6 @@ function addActivity(message) {
 }
 
 
-function setText(elementId, value) {
-    const element = document.getElementById(elementId);
-
-    if (element) {
-        element.textContent = value;
-    }
-}
-
-
 function formatUptime(rawSeconds) {
     const seconds = Number(rawSeconds);
 
@@ -129,8 +142,14 @@ function formatUptime(rawSeconds) {
     }
 
     const days = Math.floor(seconds / 86400);
-    const hours = Math.floor((seconds % 86400) / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
+
+    const hours = Math.floor(
+        (seconds % 86400) / 3600
+    );
+
+    const minutes = Math.floor(
+        (seconds % 3600) / 60
+    );
 
     if (days > 0) {
         return `${days}d ${hours}h ${minutes}m`;
@@ -143,6 +162,10 @@ function formatUptime(rawSeconds) {
     return `${minutes}m`;
 }
 
+
+/* --------------------------------------------------
+   Device list
+-------------------------------------------------- */
 
 async function loadDevices() {
     const selector =
@@ -160,7 +183,9 @@ async function loadDevices() {
         const result = await response.json();
 
         if (!Array.isArray(result) || result.length === 0) {
-            throw new Error("No enabled devices were returned");
+            throw new Error(
+                "No enabled devices were returned"
+            );
         }
 
         devices = result;
@@ -192,32 +217,47 @@ async function loadDevices() {
         ]);
 
     } catch (error) {
-        console.error("Could not load devices:", error);
+        console.error(
+            "Could not load devices:",
+            error
+        );
 
-        selector.innerHTML =
-            '<option value="">Could not load devices</option>';
+        if (selector) {
+            selector.innerHTML =
+                '<option value="">Could not load devices</option>';
+        }
 
         setText(
             "selectedDeviceName",
             "Device list unavailable"
         );
 
-        setText("selectedDeviceLocation", "--");
-        setText("status", "⚠️ Error");
+        setText(
+            "selectedDeviceLocation",
+            "--"
+        );
+
+        setText(
+            "status",
+            "⚠️ Error"
+        );
 
         setText(
             "subscriberList",
             "Could not load the device list."
         );
 
-        addActivity("Failed to load device list");
+        addActivity(
+            "Failed to load device list"
+        );
     }
 }
 
 
 function updateSelectedDeviceInformation() {
     const selectedDevice = devices.find(
-        device => device.deviceId === selectedDeviceId
+        device =>
+            device.deviceId === selectedDeviceId
     );
 
     if (!selectedDevice) {
@@ -230,14 +270,33 @@ function updateSelectedDeviceInformation() {
 
     const location =
         selectedDevice.location?.trim() ||
+        selectedDevice['"location"']?.trim() ||
         "Location not set";
 
-    setText("selectedDeviceName", name);
-    setText("selectedDeviceLocation", location);
+    setText(
+        "selectedDeviceName",
+        name
+    );
 
-    setText("deviceName", name);
-    setText("deviceLocation", location);
-    setText("deviceId", selectedDevice.deviceId);
+    setText(
+        "selectedDeviceLocation",
+        location
+    );
+
+    setText(
+        "deviceName",
+        name
+    );
+
+    setText(
+        "deviceLocation",
+        location
+    );
+
+    setText(
+        "deviceId",
+        selectedDevice.deviceId
+    );
 }
 
 
@@ -256,9 +315,12 @@ async function changeSelectedDevice() {
     const selectedName =
         document
             .getElementById("selectedDeviceName")
-            ?.textContent || selectedDeviceId;
+            ?.textContent ||
+        selectedDeviceId;
 
-    addActivity(`Selected ${selectedName}`);
+    addActivity(
+        `Selected ${selectedName}`
+    );
 
     await Promise.all([
         loadData(),
@@ -268,13 +330,25 @@ async function changeSelectedDevice() {
 }
 
 
+/* --------------------------------------------------
+   Clear readings while switching devices
+-------------------------------------------------- */
+
 function clearDisplayedReadings() {
     setText("temperature", "-- °C");
     setText("humidity", "-- %");
     setText("status", "Loading...");
     setText("currentLimit", "-- °C");
+
     setText("batteryVoltage", "-- V");
     setText("signalStrength", "-- dBm");
+
+    /*
+     * These are changed again after the first reading
+     * identifies the selected device type.
+     */
+    setText("signalLabel", "Signal");
+    setText("connectionType", "--");
 
     setText("powerSource", "--");
     setText("firmwareVersion", "--");
@@ -285,8 +359,15 @@ function clearDisplayedReadings() {
     setText("lastUpdate", "--");
     setText("timeSince", "--");
 
-    setText("subscriberList", "Loading subscribers...");
-    setText("subscriberCounts", "");
+    setText(
+        "subscriberList",
+        "Loading subscribers..."
+    );
+
+    setText(
+        "subscriberCounts",
+        ""
+    );
 
     const alertLimit =
         document.getElementById("alertLimit");
@@ -321,6 +402,10 @@ function clearDisplayedReadings() {
 }
 
 
+/* --------------------------------------------------
+   Readings
+-------------------------------------------------- */
+
 async function loadData() {
     if (!selectedDeviceId) {
         return;
@@ -343,12 +428,45 @@ async function loadData() {
 
         if (!Array.isArray(data) || data.length === 0) {
             setText("status", "⚠️ No Data");
-            addActivity("No readings found for selected device");
+            setText("signalLabel", "Signal");
+            setText("connectionType", "--");
+
+            addActivity(
+                "No readings found for selected device"
+            );
+
             return;
         }
 
         const latest = data[0];
-        const loRaDevice = isLoRaReading(latest);
+
+        const loRaDevice =
+            isLoRaReading(latest);
+
+        /*
+         * Dynamically change the dashboard wording.
+         *
+         * Boron:
+         * LTE Signal
+         * LTE Cellular
+         *
+         * LoRa:
+         * LoRa RSSI
+         * LoRa via Gateway
+         */
+        setText(
+            "signalLabel",
+            loRaDevice
+                ? "LoRa RSSI"
+                : "LTE Signal"
+        );
+
+        setText(
+            "connectionType",
+            loRaDevice
+                ? "LoRa via Gateway"
+                : "LTE Cellular"
+        );
 
         const temperatureC =
             getTemperatureC(latest);
@@ -387,11 +505,25 @@ async function loadData() {
             const formattedVoltage =
                 `${batteryVoltage.toFixed(2)} V`;
 
-            setText("batteryInfo", formattedVoltage);
-            setText("batteryVoltage", formattedVoltage);
+            setText(
+                "batteryInfo",
+                formattedVoltage
+            );
+
+            setText(
+                "batteryVoltage",
+                formattedVoltage
+            );
         } else {
-            setText("batteryInfo", "--");
-            setText("batteryVoltage", "-- V");
+            setText(
+                "batteryInfo",
+                "--"
+            );
+
+            setText(
+                "batteryVoltage",
+                "-- V"
+            );
         }
 
         const chargePercent =
@@ -411,11 +543,25 @@ async function loadData() {
             const formattedSignal =
                 `${signalStrength.toFixed(1)} dBm`;
 
-            setText("signalInfo", formattedSignal);
-            setText("signalStrength", formattedSignal);
+            setText(
+                "signalInfo",
+                formattedSignal
+            );
+
+            setText(
+                "signalStrength",
+                formattedSignal
+            );
         } else {
-            setText("signalInfo", "--");
-            setText("signalStrength", "-- dBm");
+            setText(
+                "signalInfo",
+                "--"
+            );
+
+            setText(
+                "signalStrength",
+                "-- dBm"
+            );
         }
 
         setText(
@@ -428,7 +574,10 @@ async function loadData() {
                             : ""
                     }`
                 )
-                : (latest.powerSource || "--")
+                : (
+                    latest.powerSource ||
+                    "--"
+                )
         );
 
         setText(
@@ -441,12 +590,21 @@ async function loadData() {
         const lastReadingTime =
             parseReadingTime(latest.timestamp);
 
-        if (Number.isNaN(lastReadingTime.getTime())) {
-            throw new Error("Invalid reading timestamp");
+        if (
+            Number.isNaN(
+                lastReadingTime.getTime()
+            )
+        ) {
+            throw new Error(
+                "Invalid reading timestamp"
+            );
         }
 
         const minutesSinceLastReading =
-            (new Date() - lastReadingTime) /
+            (
+                new Date() -
+                lastReadingTime
+            ) /
             1000 /
             60;
 
@@ -460,13 +618,17 @@ async function loadData() {
             `${minutesSinceLastReading.toFixed(1)} min ago`
         );
 
-        const selectedDevice = devices.find(
-            device =>
-                device.deviceId === selectedDeviceId
-        );
+        const selectedDevice =
+            devices.find(
+                device =>
+                    device.deviceId ===
+                    selectedDeviceId
+            );
 
         const offlineLimit =
-            Number(selectedDevice?.offlineMinutes) || 10;
+            Number(
+                selectedDevice?.offlineMinutes
+            ) || 10;
 
         const statusElement =
             document.getElementById("status");
@@ -498,11 +660,21 @@ async function loadData() {
             error
         );
 
-        setText("status", "⚠️ Error");
-        addActivity("Failed to load sensor readings");
+        setText(
+            "status",
+            "⚠️ Error"
+        );
+
+        addActivity(
+            "Failed to load sensor readings"
+        );
     }
 }
 
+
+/* --------------------------------------------------
+   Charts
+-------------------------------------------------- */
 
 function updateCharts(data) {
     const chartData = data
@@ -527,20 +699,22 @@ function updateCharts(data) {
             )
         ));
 
-    const labels = chartData.map(item =>
-        item.timestamp.toLocaleTimeString()
-    );
+    const labels =
+        chartData.map(item =>
+            item.timestamp.toLocaleTimeString()
+        );
 
-    const temperatures = chartData.map(
-        item => item.temperatureC
-    );
+    const temperatures =
+        chartData.map(item =>
+            item.temperatureC
+        );
 
-    const humidities = chartData.map(
-        item =>
+    const humidities =
+        chartData.map(item =>
             Number.isFinite(item.humidity)
                 ? item.humidity
                 : null
-    );
+        );
 
     if (tempChart) {
         tempChart.destroy();
@@ -550,67 +724,92 @@ function updateCharts(data) {
         humidityChart.destroy();
     }
 
-    tempChart = new Chart(
-        document.getElementById("tempChart"),
-        {
-            type: "line",
+    const tempCanvas =
+        document.getElementById("tempChart");
 
-            data: {
-                labels,
+    const humidityCanvas =
+        document.getElementById("humidityChart");
 
-                datasets: [
-                    {
-                        label: "Temperature (°C)",
-                        data: temperatures,
-                        tension: 0.35
-                    }
-                ]
-            },
+    if (tempCanvas) {
+        tempChart = new Chart(
+            tempCanvas,
+            {
+                type: "line",
 
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
+                data: {
+                    labels,
 
-                scales: {
-                    y: {
-                        min: -80,
-                        max: 60,
+                    datasets: [
+                        {
+                            label:
+                                "Temperature (°C)",
 
-                        title: {
-                            display: true,
-                            text: "Temperature (°C)"
+                            data:
+                                temperatures,
+
+                            tension:
+                                0.35
+                        }
+                    ]
+                },
+
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+
+                    scales: {
+                        y: {
+                            min: -80,
+                            max: 60,
+
+                            title: {
+                                display: true,
+                                text:
+                                    "Temperature (°C)"
+                            }
                         }
                     }
                 }
             }
-        }
-    );
+        );
+    }
 
-    humidityChart = new Chart(
-        document.getElementById("humidityChart"),
-        {
-            type: "line",
+    if (humidityCanvas) {
+        humidityChart = new Chart(
+            humidityCanvas,
+            {
+                type: "line",
 
-            data: {
-                labels,
+                data: {
+                    labels,
 
-                datasets: [
-                    {
-                        label: "Humidity (%)",
-                        data: humidities,
-                        tension: 0.35
-                    }
-                ]
-            },
+                    datasets: [
+                        {
+                            label:
+                                "Humidity (%)",
 
-            options: {
-                responsive: true,
-                maintainAspectRatio: false
+                            data:
+                                humidities,
+
+                            tension:
+                                0.35
+                        }
+                    ]
+                },
+
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
             }
-        }
-    );
+        );
+    }
 }
 
+
+/* --------------------------------------------------
+   Device settings
+-------------------------------------------------- */
 
 async function loadDeviceSettings() {
     if (!selectedDeviceId) {
@@ -630,7 +829,8 @@ async function loadDeviceSettings() {
             );
         }
 
-        const settings = await response.json();
+        const settings =
+            await response.json();
 
         const highTempLimitF =
             Number(settings.highTempLimit);
@@ -656,32 +856,52 @@ async function loadDeviceSettings() {
             );
         }
 
-        document
-            .getElementById("alertLimit")
-            .value =
-            highTempLimitC.toFixed(1);
+        const alertLimitInput =
+            document.getElementById(
+                "alertLimit"
+            );
 
-        document
-            .getElementById("offlineMinutes")
-            .value =
-            offlineMinutes;
+        const offlineMinutesInput =
+            document.getElementById(
+                "offlineMinutes"
+            );
 
-        document
-            .getElementById("lowBatteryPercent")
-            .value =
-            lowBatteryPercent;
+        const lowBatteryInput =
+            document.getElementById(
+                "lowBatteryPercent"
+            );
+
+        if (alertLimitInput) {
+            alertLimitInput.value =
+                highTempLimitC.toFixed(1);
+        }
+
+        if (offlineMinutesInput) {
+            offlineMinutesInput.value =
+                offlineMinutes;
+        }
+
+        if (lowBatteryInput) {
+            lowBatteryInput.value =
+                lowBatteryPercent;
+        }
 
         setText(
             "currentLimit",
             `${highTempLimitC.toFixed(1)} °C`
         );
 
-        setText("saveStatus", "");
-
-        const selectedDevice = devices.find(
-            device =>
-                device.deviceId === selectedDeviceId
+        setText(
+            "saveStatus",
+            ""
         );
+
+        const selectedDevice =
+            devices.find(
+                device =>
+                    device.deviceId ===
+                    selectedDeviceId
+            );
 
         if (selectedDevice) {
             selectedDevice.highTempLimit =
@@ -872,6 +1092,10 @@ async function saveDeviceSettings() {
 }
 
 
+/* --------------------------------------------------
+   Email subscription
+-------------------------------------------------- */
+
 async function subscribeEmail() {
     const emailInput =
         document.getElementById(
@@ -976,18 +1200,29 @@ async function loadSubscribers() {
             "subscriberList"
         );
 
+    if (!container) {
+        return;
+    }
+
     if (!selectedDeviceId) {
         container.textContent =
             "Select a device to load subscribers.";
 
-        setText("subscriberCounts", "");
+        setText(
+            "subscriberCounts",
+            ""
+        );
+
         return;
     }
 
     container.textContent =
         "Loading subscribers...";
 
-    setText("subscriberCounts", "");
+    setText(
+        "subscriberCounts",
+        ""
+    );
 
     try {
         const url =
@@ -1040,9 +1275,7 @@ async function loadSubscribers() {
                 ? result.subscribers
                 : [];
 
-        if (
-            subscribers.length === 0
-        ) {
+        if (subscribers.length === 0) {
             const emptyMessage =
                 document.createElement("p");
 
@@ -1155,6 +1388,7 @@ async function loadSubscribers() {
             }
 
             row.appendChild(details);
+
             row.appendChild(
                 removeButton
             );
@@ -1260,17 +1494,30 @@ async function removeSubscriber(
 }
 
 
-document
-    .getElementById("deviceSelector")
-    .addEventListener(
+/* --------------------------------------------------
+   Start dashboard
+-------------------------------------------------- */
+
+const deviceSelector =
+    document.getElementById(
+        "deviceSelector"
+    );
+
+if (deviceSelector) {
+    deviceSelector.addEventListener(
         "change",
         changeSelectedDevice
     );
+}
 
 
 async function initializeDashboard() {
     await loadDevices();
 
+    /*
+     * Refresh the selected device's readings
+     * every 15 seconds.
+     */
     setInterval(
         loadData,
         15000

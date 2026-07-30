@@ -19,7 +19,7 @@
     <h1>Environmental Monitoring System</h1>
 
     <p>
-        Cellular temperature, humidity, power, and device-health monitoring
+        Cellular and LoRa temperature, humidity, power, and device-health monitoring
     </p>
 </header>
 
@@ -68,7 +68,7 @@
         </div>
 
         <div class="card">
-            <h3>📶 LTE Signal</h3>
+            <h3 id="signalLabel">📶 Signal</h3>
             <p class="metric" id="signalStrength">-- dBm</p>
         </div>
 
@@ -96,7 +96,7 @@
 
             <div class="info-row">
                 <span>Connection</span>
-                <span>LTE Cellular</span>
+                <span id="connectionType">--</span>
             </div>
 
             <div class="info-row">
@@ -120,7 +120,7 @@
             </div>
 
             <div class="info-row">
-                <span>LTE Signal</span>
+                <span id="signalInfoLabel">Signal</span>
                 <span id="signalInfo">--</span>
             </div>
 
@@ -255,7 +255,7 @@
 </main>
 
 <footer>
-    Particle Boron LTE • AWS Lambda • API Gateway • DynamoDB • SNS • EventBridge
+    Particle Boron LTE • Heltec LoRa • AWS IoT Core • AWS Lambda • API Gateway • DynamoDB • SNS
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
